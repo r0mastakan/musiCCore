@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Личный кабинет</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js" defer></script>
+</head>
+<body class="t-admin">
+<header>
+  <div class="logo">🎧 Личный кабинет</div>
+  <a href="/settings" class="ghost" style="text-decoration:none;padding:6px 14px">⚙️ Настройки</a>
+  <a href="/" class="ghost" style="text-decoration:none;padding:6px 14px">← На главную</a>
+  <nav class="tabs" id="nav" style="display:none"><button class="tab active" data-v="cab">Оценка</button><button class="tab" data-v="prof">Профиль</button></nav>
+  <div id="who" style="display:none"><b id="nick"></b><span class="badge" title="Подтверждённый аккаунт">✓</span>
+    <button class="ghost" id="out" style="margin-left:12px">Выйти</button></div>
+</header>
+<main>
+  <!-- вход -->
+  <div class="card" id="login" style="max-width:420px;margin:40px auto;display:none">
+    <h1>Вход</h1>
+    <label>Ник</label><input type="text" id="ln" autocomplete="username">
+    <label>Пароль</label><input type="password" id="lp" autocomplete="current-password">
+    <div class="msg" id="lmsg"></div>
+    <div style="margin-top:20px"><button class="main" id="lb">Войти</button></div>
+  </div>
+
+  <!-- кабинет -->
+  <div id="cab" style="display:none">
+    <div class="card" id="rateCard">
+      <div class="rate">
+        <div>
+          <div class="row" style="align-items:flex-start">
+            <img class="cover" id="cv" alt="">
+            <div class="info" style="flex:1"><h2 id="tt"></h2><p id="ar"></p><audio id="pl" controls preload="metadata"></audio></div>
+          </div>
+          <div id="sliders" style="margin-top:18px"></div>
+        </div>
+        <div class="total">
+          <small>Общая оценка</small>
+          <div class="num" id="tot">0</div>
+          <small>из 10</small>
+          <button class="main" id="rb">Оценить</button>
+          <button class="ghost" id="del">Удалить трек</button>
+        </div>
+      </div>
+    </div>
+    <div class="empty" id="noSel" style="display:none">Очередь пуста — новых демок пока нет.</div>
+
+    <div class="queue-head">
+      <h2 style="margin:0">Очередь (<span id="qn">0</span>)</h2>
+      <div class="switch on" id="sw"><i></i><span id="swt">Приём демок: открыт</span></div>
+    </div>
+    <div id="queue"></div>
+
+    <div class="queue-head"><h2 style="margin:0">Оценённые</h2></div>
+    <div id="done"></div>
+  </div>
+
+  <!-- профиль админа -->
+  <div id="prof" style="display:none">
+    <div class="rate" style="grid-template-columns:1fr 1fr">
+      <div class="card">
+        <h2>Мои данные</h2>
+        <label>Ник (для входа)</label><input type="text" id="an" maxlength="30">
+        <label>Telegram для окна «приём закрыт» (без @)</label><input type="text" id="atg" maxlength="40">
+        <div class="hint">Это окно видят артисты, когда приём демок выключен.</div>
+        <div class="msg" id="amsg"></div>
+        <div style="margin-top:18px"><button class="main" id="as">Сохранить</button></div>
+      </div>
+      <div class="card">
+        <h2>Сменить пароль</h2>
+        <label>Текущий пароль</label><input type="password" id="pw0" autocomplete="current-password">
+        <label>Новый пароль (от 6 символов)</label><input type="password" id="pw1" autocomplete="new-password">
+        <label>Повтори новый пароль</label><input type="password" id="pw2" autocomplete="new-password">
+        <div class="msg" id="wmsg"></div>
+        <div style="margin-top:18px"><button class="main" id="pws">Сменить пароль</button></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// Критерии оценки — можно менять названия, добавлять и убирать (до 12 штук)
+const CRITERIA = ['Подача / вокал', 'Текст', 'Бит / аранжировка', 'Звук и сведение', 'Атмосфера / вайб'];
+let pending = [], rated = [], cur = null;
+
+const api = async (url, opt={}) => {
+  const r = await fetch(url, { headers:{'Content-Type':'application/json'}, ...opt, body: opt.body && JSON.stringify(opt.body) });
+  if(r.status===401 && url!=='/api/login'){ showLogin(); throw new Error('auth'); }
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||'Ошибка');
+  return j;
+};
+const fmt = s => Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
+
+function showLogin(){ $('prof').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
+function showCab(me){
+  $('login').style.display='none'; $('cab').style.display='block'; $('who').style.display='block'; $('nav').style.display='flex';
+  $('nick').textContent=me.nick; $('who').querySelector('.badge').style.display=me.verified?'inline-flex':'none';
+  view('cab'); load();
+}
+async function init(){ try{ const me=await api('/api/me'); if(me.role!=='admin') return showLogin(); showCab(me); }catch{ showLogin(); } }
+
+$('lb').onclick = async ()=>{
+  try{ const me=await api('/api/login',{method:'POST',body:{nick:$('ln').value,password:$('lp').value}}); $('lp').value='';
+    if(me.role!=='admin'){ await api('/api/logout',{method:'POST'}).catch(()=>{}); throw new Error('Это вход для админа. Артистам — в личный кабинет на главной странице'); }
+    showCab(me); }
+  catch(e){ const m=$('lmsg'); m.textContent=e.message; m.className='msg err'; }
+};
+$('lp').addEventListener('keydown',e=>{ if(e.key==='Enter') $('lb').click(); });
+$('out').onclick = async ()=>{ await api('/api/logout',{method:'POST'}).catch(()=>{}); $('pl').pause(); showLogin(); };
+
+// ползунки
+const sl = $('sliders');
+CRITERIA.forEach((c,i)=>{
+  sl.insertAdjacentHTML('beforeend', `<div class="slider"><span>${c}</span><input type="range" min="0" max="10" step="0.5" value="5" data-i="${i}"><b>5</b></div>`);
+});
+function calc(){
+  const v=[...sl.querySelectorAll('input')].map(i=>+i.value);
+  sl.querySelectorAll('input').forEach(i=>i.nextElementSibling.textContent=i.value);
+  const t=Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10; $('tot').textContent=t.toFixed(1); return t;
+}
+sl.addEventListener('input',calc);
+function resetSliders(){ sl.querySelectorAll('input').forEach(i=>i.value=5); calc(); }
+
+async function load(){
+  const d=await api('/api/admin/tracks'); pending=d.pending; rated=d.rated;
+  setSwitch(d.accepting); renderLists();
+  if(!cur || !pending.find(t=>t.id===cur.id)) select(pending[0]||null);
+}
+function item(t,isRated){
+  return `<div class="item ${cur&&cur.id===t.id?'sel':''}" data-id="${t.id}" data-r="${isRated?1:0}">
+    <img src="${t.coverUrl}" alt=""><div class="t"><div>${esc(t.title)}</div><div>${esc(t.artist)} · ${fmt(t.duration)}</div></div>
+    ${isRated?`<div class="score">${t.total.toFixed(1)}</div>`:''}</div>`;
+}
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderLists(){
+  $('qn').textContent=pending.length;
+  $('queue').innerHTML = pending.length ? pending.map(t=>item(t,false)).join('') : '<div class="empty">Очередь пуста</div>';
+  $('done').innerHTML = rated.length ? rated.map(t=>item(t,true)).join('') : '<div class="empty">Пока ничего не оценено</div>';
+}
+document.addEventListener('click',e=>{
+  const it=e.target.closest('.item'); if(!it) return;
+  const id=+it.dataset.id, list=it.dataset.r==='1'?rated:pending;
+  select(list.find(t=>t.id===id));
+});
+function select(t){
+  cur=t; $('rateCard').style.display=t?'block':'none'; $('noSel').style.display=t?'none':'block';
+  if(t){
+    $('cv').src=t.coverUrl; $('tt').textContent=t.title; $('ar').textContent=t.artist;
+    $('pl').src=t.audioUrl;
+    if(t.rated && t.scores){ CRITERIA.forEach((c,i)=>{ const v=t.scores[c]; if(v!=null) sl.querySelectorAll('input')[i].value=v; }); calc(); }
+    else resetSliders();
+    $('rb').textContent=t.rated?'Переоценить':'Оценить';
+  } else { $('pl').removeAttribute('src'); }
+  renderLists();
+}
+$('rb').onclick = async ()=>{
+  if(!cur) return;
+  const scores={}; sl.querySelectorAll('input').forEach((i,k)=>scores[CRITERIA[k]]=+i.value);
+  $('rb').disabled=true;
+  try{ await api('/api/admin/rate/'+cur.id,{method:'POST',body:{scores}}); cur=null; await load(); }
+  catch(e){ alert(e.message); }
+  $('rb').disabled=false;
+};
+$('del').onclick = async ()=>{
+  if(!cur || !confirm('Удалить этот трек насовсем?')) return;
+  await api('/api/admin/track/'+cur.id,{method:'DELETE'}); cur=null; load();
+};
+function setSwitch(on){ $('sw').classList.toggle('on',on); $('swt').textContent='Приём демок: '+(on?'открыт':'закрыт'); }
+$('sw').onclick = async ()=>{
+  const on=!$('sw').classList.contains('on');
+  const r=await api('/api/admin/accepting',{method:'POST',body:{value:on}}); setSwitch(r.accepting);
+};
+// вкладки Оценка / Профиль
+function view(v){
+  document.querySelectorAll('#nav .tab').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
+  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none';
+  if(v==='prof') loadProf();
+}
+document.querySelectorAll('#nav .tab').forEach(b=>b.onclick=()=>view(b.dataset.v));
+const say = (id,text,ok)=>{ const m=$(id); m.textContent=text; m.className='msg '+(ok?'ok':'err'); };
+async function loadProf(){ const me=await api('/api/me'); $('an').value=me.nick; $('atg').value=me.telegram||''; ['amsg','wmsg'].forEach(i=>$(i).className='msg'); }
+$('as').onclick=async()=>{
+  try{ const me=await api('/api/profile',{method:'PUT',body:{nick:$('an').value,telegram:$('atg').value}}); $('nick').textContent=me.nick; $('atg').value=me.telegram; say('amsg','Сохранено',true); }
+  catch(e){ say('amsg',e.message); }
+};
+$('pws').onclick=async()=>{
+  if($('pw1').value!==$('pw2').value) return say('wmsg','Новые пароли не совпадают');
+  try{ await api('/api/password',{method:'POST',body:{current:$('pw0').value,next:$('pw1').value}}); ['pw0','pw1','pw2'].forEach(i=>$(i).value=''); say('wmsg','Пароль изменён',true); }
+  catch(e){ say('wmsg',e.message); }
+};
+init();
+setInterval(()=>{ if($('cab').style.display==='block') api('/api/admin/tracks').then(d=>{ pending=d.pending; rated=d.rated; renderLists(); }).catch(()=>{}); }, 30000);
+</script>
+</body>
+</html>

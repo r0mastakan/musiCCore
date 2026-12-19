@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# User data — never commit these
+data.json
+data.json.tmp
+uploads/*
+!uploads/.gitkeep
+
+# Logs and OS files
+npm-debug.log*
+.DS_Store
+Thumbs.db

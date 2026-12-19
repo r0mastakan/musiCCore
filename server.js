@@ -1,0 +1,260 @@
+require('dotenv').config();
+const express = require('express');
+const session = require('express-session');
+const multer = require('multer');
+const bcrypt = require('bcryptjs');
+const mm = require('music-metadata');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const TG_ENV = process.env.TELEGRAM || 'r0ma_stakann';
+const MAX_SECONDS = 300;
+// На хостинге Railway укажи DATA_DIR=/data и подключи Volume к /data.
+// Локально по умолчанию используются папки проекта, как и раньше.
+const DATA_DIR = path.resolve(process.env.DATA_DIR || __dirname);
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const UP = path.join(DATA_DIR, 'uploads');
+fs.mkdirSync(UP, { recursive: true });
+
+// ---------- база данных (обычный файл data.json) ----------
+const DB_FILE = path.join(DATA_DIR, 'data.json');
+let data = { users: [], tracks: [], accepting: true, nextId: 1, telegram: '' };
+try { data = { ...data, ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; } catch { }
+const save = () => { fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(data)); fs.renameSync(DB_FILE + '.tmp', DB_FILE); };
+const lc = s => String(s || '').trim().toLowerCase();
+const newUserId = () => data.users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
+const tg = () => data.telegram || TG_ENV;
+
+// Аккаунт админа: создаётся один раз из .env. Дальше ник и пароль меняются в самом кабинете.
+{
+  const envNick = process.env.ADMIN_NICK, envPass = process.env.ADMIN_PASSWORD;
+  let admin = data.users.find(u => u.role === 'admin') || data.users.find(u => lc(u.nick) === lc(envNick));
+  if (admin) {
+    admin.role = 'admin'; admin.verified = 1;
+    if (process.env.ADMIN_FORCE_RESET === '1' && envPass) admin.hash = bcrypt.hashSync(envPass, 12); // аварийный сброс пароля
+  } else if (envNick && envPass) {
+    data.users.push({ id: newUserId(), nick: envNick, hash: bcrypt.hashSync(envPass, 12), verified: 1, role: 'admin', artistName: '', about: '', contact: '' });
+  }
+  save();
+}
+const isAccepting = () => !!data.accepting;
+
+// ---------- приложение ----------
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json());
+app.use(session({
+  secret: process.env.SESSION_SECRET || (process.env.NODE_ENV === 'production' ? (() => { throw new Error('В production обязательно задай SESSION_SECRET в переменных окружения'); })() : crypto.randomBytes(32).toString('hex')),
+  resave: false, saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: 'lax', secure: 'auto', maxAge: 1000 * 60 * 60 * 24 * 7 }
+}));
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], setHeaders: (res, f) => { if (f.endsWith('.html')) res.set('Cache-Control', 'no-store'); } }));
+const page = f => (_, res) => res.sendFile(path.join(__dirname, 'public', f));
+app.get('/admin', page('admin.html'));
+app.get('/demo', page('demo.html'));
+app.get('/cabinet', page('cabinet.html'));
+app.get('/settings', page('settings.html'));
+
+const userOf = req => req.session.uid ? data.users.find(x => x.id === req.session.uid) : null;
+const userAuth = (req, res, next) => { const u = userOf(req); if (!u) return res.status(401).json({ error: 'auth' }); req.user = u; next(); };
+const adminAuth = (req, res, next) => { const u = userOf(req); if (!u || u.role !== 'admin') return res.status(401).json({ error: 'auth' }); req.user = u; next(); };
+const pub = u => ({
+  id: u.id, nick: u.nick, verified: !!u.verified, role: u.role || 'artist',
+  artistName: u.artistName || '', about: u.about || '', contact: u.contact || '', theme: u.theme || 'default',
+  ...(u.role === 'admin' ? { telegram: tg() } : {})
+});
+const nickError = n => (n.length < 3 || n.length > 30) ? 'Ник: от 3 до 30 символов' : /[<>]/.test(n) ? 'В нике нельзя использовать < и >' : null;
+
+// ---------- публичное ----------
+app.get('/api/status', (_, res) => res.json({ accepting: isAccepting(), telegram: tg() }));
+
+const AUDIO_EXT = ['.wav', '.mp3', '.ogg'];
+const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UP,
+    filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname).toLowerCase())
+  }),
+  limits: { fileSize: 80 * 1024 * 1024, files: 2 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const ok = file.fieldname === 'audio' ? AUDIO_EXT.includes(ext) : file.fieldname === 'cover' ? IMG_EXT.includes(ext) : false;
+    cb(ok ? null : new Error('bad_type'), ok);
+  }
+}).fields([{ name: 'audio', maxCount: 1 }, { name: 'cover', maxCount: 1 }]);
+
+const rm = (...files) => files.filter(Boolean).forEach(f => fs.unlink(f.path || f, () => {}));
+const lastSubmit = new Map();
+
+app.post('/api/submit', (req, res, next) => {
+  if (!isAccepting()) return res.status(403).json({ error: 'closed', telegram: tg() });
+  const ip = req.ip, now = Date.now();
+  if (now - (lastSubmit.get(ip) || 0) < 20000) return res.status(429).json({ error: 'Подожди немного перед следующей отправкой' });
+  next();
+}, (req, res) => {
+  upload(req, res, async (err) => {
+    const audio = req.files?.audio?.[0], cover = req.files?.cover?.[0];
+    const fail = (code, msg) => { rm(audio, cover); res.status(code).json({ error: msg }); };
+    if (err) return fail(400, err.message === 'bad_type' ? 'Неверный формат файла' : 'Файл слишком большой или повреждён');
+    const title = String(req.body.title || '').trim().slice(0, 100);
+    const artist = String(req.body.artist || '').trim().slice(0, 100);
+    if (!audio) return fail(400, 'Прикрепи музыкальный файл');
+    if (!title || !artist) return fail(400, 'Впиши название трека и имя артиста');
+    if (cover && cover.size > 5 * 1024 * 1024) return fail(400, 'Обложка больше 5 МБ');
+    let duration;
+    try { duration = (await mm.parseFile(audio.path, { duration: true })).format.duration; } catch { }
+    if (!duration) return fail(400, 'Не удалось прочитать аудиофайл');
+    if (duration > MAX_SECONDS + 1) return fail(400, 'Трек длиннее 5 минут');
+    if (!isAccepting()) return fail(403, 'closed');
+    lastSubmit.set(req.ip, Date.now());
+    const u = userOf(req);
+    data.tracks.push({
+      id: data.nextId++, userId: u ? u.id : null, title, artist, audio: audio.filename, cover: cover ? cover.filename : null,
+      duration, created: Date.now(), rated: 0, scores: null, total: null, rated_at: null
+    });
+    save();
+    res.json({ ok: true, linked: !!u });
+  });
+});
+
+// ---------- вход / регистрация / профиль ----------
+const attempts = new Map();
+const tooMany = (map, ip, max, ms) => {
+  const a = map.get(ip) || { n: 0, t: Date.now() };
+  if (Date.now() - a.t > ms) { a.n = 0; a.t = Date.now(); }
+  map.set(ip, a);
+  return { a, blocked: a.n >= max };
+};
+app.post('/api/login', (req, res) => {
+  const { a, blocked } = tooMany(attempts, req.ip, 10, 15 * 60 * 1000);
+  if (blocked) return res.status(429).json({ error: 'Слишком много попыток, подожди 15 минут' });
+  const { nick, password } = req.body || {};
+  const u = data.users.find(x => lc(x.nick) === lc(nick));
+  if (!u || !bcrypt.compareSync(String(password || ''), u.hash)) { a.n++; return res.status(401).json({ error: 'Неверный ник или пароль' }); }
+  req.session.uid = u.id;
+  res.json(pub(u));
+});
+const regAttempts = new Map();
+app.post('/api/register', (req, res) => {
+  const { a, blocked } = tooMany(regAttempts, req.ip, 10, 60 * 60 * 1000);
+  if (blocked) return res.status(429).json({ error: 'Слишком много регистраций с этого адреса, попробуй позже' });
+  const nick = String(req.body?.nick || '').trim(), password = String(req.body?.password || '');
+  const artistName = String(req.body?.artistName || '').trim().slice(0, 100);
+  const ne = nickError(nick);
+  if (ne) return res.status(400).json({ error: ne });
+  if (password.length < 6 || password.length > 100) return res.status(400).json({ error: 'Пароль: от 6 символов' });
+  if (data.users.some(x => lc(x.nick) === lc(nick))) return res.status(409).json({ error: 'Этот ник уже занят' });
+  a.n++;
+  const u = { id: newUserId(), nick, hash: bcrypt.hashSync(password, 10), verified: 0, role: 'artist', artistName: artistName || nick, about: '', contact: '' };
+  data.users.push(u); save();
+  req.session.uid = u.id;
+  res.json(pub(u));
+});
+app.post('/api/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
+app.get('/api/me', userAuth, (req, res) => res.json(pub(req.user)));
+const THEMES = new Set(['default', 'mono', 'ember', 'purple', 'forest', 'ocean', 'rose']);
+app.put('/api/theme', userAuth, (req, res) => {
+  const theme = String(req.body?.theme || '');
+  if (!THEMES.has(theme)) return res.status(400).json({ error: 'Неизвестная тема' });
+  req.user.theme = theme;
+  save();
+  res.json({ theme });
+});
+
+app.put('/api/profile', userAuth, (req, res) => {
+  const u = req.user, b = req.body || {};
+  if (b.nick !== undefined) {
+    const nick = String(b.nick).trim();
+    const ne = nickError(nick);
+    if (ne) return res.status(400).json({ error: ne });
+    if (data.users.some(x => x.id !== u.id && lc(x.nick) === lc(nick))) return res.status(409).json({ error: 'Этот ник уже занят' });
+    u.nick = nick;
+  }
+  if (b.artistName !== undefined) u.artistName = String(b.artistName).trim().slice(0, 100);
+  if (b.about !== undefined) u.about = String(b.about).trim().slice(0, 500);
+  if (b.contact !== undefined) u.contact = String(b.contact).trim().slice(0, 100);
+  if (u.role === 'admin' && b.telegram !== undefined) {
+    const t = String(b.telegram).trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '');
+    if (t && !/^[A-Za-z0-9_]{3,32}$/.test(t)) return res.status(400).json({ error: 'Telegram: только латиница, цифры и _ (от 3 символов)' });
+    data.telegram = t;
+  }
+  save();
+  res.json(pub(u));
+});
+app.post('/api/password', userAuth, (req, res) => {
+  const { current, next } = req.body || {};
+  if (!bcrypt.compareSync(String(current || ''), req.user.hash)) return res.status(400).json({ error: 'Текущий пароль неверный' });
+  if (String(next || '').length < 6 || String(next).length > 100) return res.status(400).json({ error: 'Новый пароль: от 6 символов' });
+  req.user.hash = bcrypt.hashSync(String(next), 12); save();
+  res.json({ ok: true });
+});
+
+// ---------- кабинет артиста ----------
+const mapMy = t => ({
+  id: t.id, title: t.title, artist: t.artist, duration: t.duration, created: t.created,
+  rated: !!t.rated, total: t.total, scores: t.scores, rated_at: t.rated_at,
+  audioUrl: `/api/my/audio/${t.id}`, coverUrl: `/api/my/cover/${t.id}`
+});
+const mine = (req) => data.tracks.find(x => x.id === +req.params.id && x.userId === req.user.id);
+app.get('/api/my/tracks', userAuth, (req, res) =>
+  res.json(data.tracks.filter(t => t.userId === req.user.id).sort((a, b) => b.created - a.created).map(mapMy)));
+app.get('/api/my/audio/:id', userAuth, (req, res) => { const t = mine(req); if (!t) return res.sendStatus(404); res.sendFile(path.join(UP, t.audio)); });
+app.get('/api/my/cover/:id', userAuth, (req, res) => {
+  const t = mine(req); if (!t) return res.sendStatus(404);
+  res.sendFile(t.cover ? path.join(UP, t.cover) : path.join(__dirname, 'public', 'default-cover.svg'));
+});
+
+// ---------- кабинет админа ----------
+const mapTrack = t => ({
+  id: t.id, title: t.title, artist: t.artist, duration: t.duration, created: t.created,
+  rated: !!t.rated, total: t.total, scores: t.scores,
+  audioUrl: `/api/admin/audio/${t.id}`, coverUrl: `/api/admin/cover/${t.id}`
+});
+app.get('/api/admin/tracks', adminAuth, (req, res) => {
+  const pending = data.tracks.filter(t => !t.rated).sort((a, b) => a.created - b.created).map(mapTrack);
+  const rated = data.tracks.filter(t => t.rated).sort((a, b) => b.rated_at - a.rated_at).slice(0, 200).map(mapTrack);
+  res.json({ pending, rated, accepting: isAccepting() });
+});
+app.get('/api/admin/audio/:id', adminAuth, (req, res) => {
+  const t = data.tracks.find(x => x.id === +req.params.id);
+  if (!t) return res.sendStatus(404);
+  res.sendFile(path.join(UP, t.audio));
+});
+app.get('/api/admin/cover/:id', adminAuth, (req, res) => {
+  const t = data.tracks.find(x => x.id === +req.params.id);
+  if (!t) return res.sendStatus(404);
+  res.sendFile(t.cover ? path.join(UP, t.cover) : path.join(__dirname, 'public', 'default-cover.svg'));
+});
+app.post('/api/admin/rate/:id', adminAuth, (req, res) => {
+  const s = req.body?.scores;
+  if (!s || typeof s !== 'object') return res.status(400).json({ error: 'Нет оценок' });
+  const vals = Object.values(s);
+  if (!vals.length || vals.length > 12 || vals.some(v => typeof v !== 'number' || v < 0 || v > 10))
+    return res.status(400).json({ error: 'Оценки должны быть от 0 до 10' });
+  const total = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
+  const t = data.tracks.find(x => x.id === +req.params.id);
+  if (!t) return res.sendStatus(404);
+  Object.assign(t, { rated: 1, scores: s, total, rated_at: Date.now() });
+  save();
+  res.json({ ok: true, total });
+});
+app.delete('/api/admin/track/:id', adminAuth, (req, res) => {
+  const t = data.tracks.find(x => x.id === +req.params.id);
+  if (!t) return res.sendStatus(404);
+  rm(path.join(UP, t.audio), t.cover && path.join(UP, t.cover));
+  data.tracks = data.tracks.filter(x => x.id !== t.id); save();
+  res.json({ ok: true });
+});
+app.post('/api/admin/accepting', adminAuth, (req, res) => {
+  data.accepting = !!req.body?.value; save();
+  res.json({ accepting: isAccepting() });
+});
+
+const server = app.listen(PORT, () => console.log(`Сайт запущен (версия 3): http://localhost:${PORT}  |  Кабинет админа: http://localhost:${PORT}/admin\nПапка сайта: ${__dirname}`));
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') console.log(`\nОШИБКА: порт ${PORT} уже занят. Значит, старая версия сайта ещё работает в другом чёрном окне.\nЗакрой ВСЕ чёрные окна с сайтом и запусти start.bat заново.`);
+  else console.log(e);
+  process.exit(1);
+});
