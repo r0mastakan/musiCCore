@@ -21,9 +21,35 @@ fs.mkdirSync(UP, { recursive: true });
 // ---------- база данных (обычный файл data.json) ----------
 const DB_FILE = path.join(DATA_DIR, 'data.json');
 let data = { users: [], tracks: [], accepting: true, nextId: 1, telegram: '' };
-try { data = { ...data, ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; } catch { }
-const save = () => { fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(data)); fs.renameSync(DB_FILE + '.tmp', DB_FILE); };
-const lc = s => String(s || '').trim().toLowerCase();
+
+if (fs.existsSync(DB_FILE)) {
+  try {
+    const savedData = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+
+    if (
+      !savedData ||
+      typeof savedData !== 'object' ||
+      Array.isArray(savedData) ||
+      !Array.isArray(savedData.users) ||
+      !Array.isArray(savedData.tracks)
+    ) {
+      throw new Error('Invalid database structure');
+    }
+
+    data = { ...data, ...savedData };
+  } catch (error) {
+    console.error('CRITICAL: Cannot read database:', error.message);
+    throw new Error('Database loading failed. Server startup aborted to protect user data.');
+  }
+} else if (process.env.DATA_DIR) {
+  throw new Error('Database file is missing from DATA_DIR. Server startup aborted.');
+}
+
+const save = () => {
+  const tempFile = DB_FILE + '.tmp';
+  fs.writeFileSync(tempFile, JSON.stringify(data));
+  fs.renameSync(tempFile, DB_FILE);
+};const lc = s => String(s || '').trim().toLowerCase();
 const newUserId = () => data.users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
 const tg = () => data.telegram || TG_ENV;
 
