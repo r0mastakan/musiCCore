@@ -13,7 +13,7 @@
   <a class="admin-brand" href="/" aria-label="musiCCore — главная"><img class="brand-logo" src="/brand-logo.webp" alt=""><span>musiCCore<small>ПАНЕЛЬ АДМИНИСТРАТОРА</small></span></a>
   <a href="/settings" class="ghost" style="text-decoration:none;padding:6px 14px">⚙️ Настройки</a>
   <a href="/" class="ghost" style="text-decoration:none;padding:6px 14px">← На главную</a>
-  <nav class="tabs" id="nav" style="display:none"><button class="tab active" data-v="cab">Оценка</button><button class="tab" data-v="prof">Профиль</button></nav>
+  <nav class="tabs" id="nav" style="display:none"><button class="tab active" data-v="cab">Оценка</button><button class="tab" data-v="news">Новости</button><button class="tab" data-v="prof">Профиль</button></nav>
   <div id="who" style="display:none"><b id="nick"></b><span class="badge" title="Подтверждённый аккаунт">✓</span>
     <button class="ghost" id="out" style="margin-left:12px">Выйти</button></div>
 </header>
@@ -59,6 +59,20 @@
     <div id="done"></div>
   </div>
 
+  <!-- управление новостями -->
+  <div id="newsAdmin" style="display:none">
+    <div class="card">
+      <h2>Опубликовать новость</h2>
+      <p class="hint">Новость появится в блоке «Новости» на главной странице сайта.</p>
+      <label for="newsTitle">Заголовок</label><input type="text" id="newsTitle" maxlength="120" placeholder="Например: Запустили бета-тестирование">
+      <label for="newsBody">Текст новости</label><textarea id="newsBody" maxlength="5000" rows="6" placeholder="Расскажи, что нового появилось на musiCCore..."></textarea>
+      <div class="msg" id="newsMsg"></div>
+      <div style="margin-top:18px"><button class="main" id="publishNews">Опубликовать</button></div>
+    </div>
+    <div class="queue-head"><h2 style="margin:0">Опубликованные новости</h2><span class="hint" id="newsCount"></span></div>
+    <div id="adminNewsList"><div class="empty">Загружаем новости...</div></div>
+  </div>
+
   <!-- профиль админа -->
   <div id="prof" style="display:none">
     <div class="rate" style="grid-template-columns:1fr 1fr">
@@ -97,9 +111,9 @@ const api = async (url, opt={}) => {
 };
 const fmt = s => Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
 
-function showLogin(){ $('prof').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
+function showLogin(){ $('prof').style.display='none'; $('newsAdmin').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
 function showCab(me){
-  $('login').style.display='none'; $('cab').style.display='block'; $('who').style.display='block'; $('nav').style.display='flex';
+  $('login').style.display='none'; $('cab').style.display='block'; $('newsAdmin').style.display='none'; $('prof').style.display='none'; $('who').style.display='block'; $('nav').style.display='flex';
   $('nick').textContent=me.nick; $('who').querySelector('.badge').style.display=me.verified?'inline-flex':'none';
   view('cab'); load();
 }
@@ -179,8 +193,9 @@ $('sw').onclick = async ()=>{
 // вкладки Оценка / Профиль
 function view(v){
   document.querySelectorAll('#nav .tab').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
-  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none';
+  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none';
   if(v==='prof') loadProf();
+  if(v==='news') loadAdminNews();
 }
 document.querySelectorAll('#nav .tab').forEach(b=>b.onclick=()=>view(b.dataset.v));
 const say = (id,text,ok)=>{ const m=$(id); m.textContent=text; m.className='msg '+(ok?'ok':'err'); };
@@ -194,6 +209,30 @@ $('pws').onclick=async()=>{
   try{ await api('/api/password',{method:'POST',body:{current:$('pw0').value,next:$('pw1').value}}); ['pw0','pw1','pw2'].forEach(i=>$(i).value=''); say('wmsg','Пароль изменён',true); }
   catch(e){ say('wmsg',e.message); }
 };
+async function loadAdminNews(){
+  try {
+    const news = await api('/api/admin/news');
+    $('newsCount').textContent = news.length + ' шт.';
+    $('adminNewsList').innerHTML = news.length ? news.map(item => `<article class="admin-news-item"><div class="admin-news-copy"><div class="admin-news-date">${esc(new Date(item.created).toLocaleString('ru-RU'))}</div><h3>${esc(item.title)}</h3><p>${esc(item.body).replace(/\n/g,'<br>')}</p></div><button class="ghost danger-button" data-delete-news="${item.id}">Удалить</button></article>`).join('') : '<div class="empty">Пока нет опубликованных новостей.</div>';
+  } catch(e) { $('adminNewsList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+$('publishNews').onclick = async () => {
+  const title = $('newsTitle').value.trim(), body = $('newsBody').value.trim();
+  if (!title || !body) return say('newsMsg','Заполни заголовок и текст новости.');
+  const button = $('publishNews'); button.disabled = true;
+  try { await api('/api/admin/news',{method:'POST',body:{title,body}}); $('newsTitle').value=''; $('newsBody').value=''; say('newsMsg','Новость опубликована.',true); await loadAdminNews(); }
+  catch(e) { say('newsMsg',e.message); }
+  finally { button.disabled = false; }
+};
+$('adminNewsList').addEventListener('click', async e => {
+  const button = e.target.closest('[data-delete-news]'); if (!button) return;
+  const id = button.dataset.deleteNews;
+  if (!confirm('Удалить эту новость?')) return;
+  button.disabled = true;
+  try { await api('/api/admin/news/'+id,{method:'DELETE'}); await loadAdminNews(); }
+  catch(err) { alert(err.message); button.disabled = false; }
+});
+
 init();
 setInterval(()=>{ if($('cab').style.display==='block') api('/api/admin/tracks').then(d=>{ pending=d.pending; rated=d.rated; renderLists(); }).catch(()=>{}); }, 30000);
 </script>

@@ -20,7 +20,7 @@ fs.mkdirSync(UP, { recursive: true });
 
 // ---------- база данных (обычный файл data.json) ----------
 const DB_FILE = path.join(DATA_DIR, 'data.json');
-let data = { users: [], tracks: [], accepting: true, nextId: 1, telegram: '' };
+let data = { users: [], tracks: [], news: [], accepting: true, nextId: 1, telegram: '' };
 
 if (fs.existsSync(DB_FILE)) {
   try {
@@ -36,7 +36,7 @@ if (fs.existsSync(DB_FILE)) {
       throw new Error('Invalid database structure');
     }
 
-    data = { ...data, ...savedData };
+    data = { ...data, ...savedData, news: Array.isArray(savedData.news) ? savedData.news : [] };
   } catch (error) {
     console.error('CRITICAL: Cannot read database:', error.message);
     throw new Error('Database loading failed. Server startup aborted to protect user data.');
@@ -49,7 +49,8 @@ const save = () => {
   const tempFile = DB_FILE + '.tmp';
   fs.writeFileSync(tempFile, JSON.stringify(data));
   fs.renameSync(tempFile, DB_FILE);
-};const lc = s => String(s || '').trim().toLowerCase();
+};
+const lc = s => String(s || '').trim().toLowerCase();
 const newUserId = () => data.users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
 const tg = () => data.telegram || TG_ENV;
 
@@ -98,6 +99,15 @@ const nickError = n => (n.length < 3 || n.length > 30) ? 'Ник: от 3 до 30
 // ---------- публичное ----------
 app.get('/api/status', (_, res) => res.json({ accepting: isAccepting(), telegram: tg() }));
 
+// Публичные новости главной страницы. Возвращаем только опубликованные записи.
+app.get('/api/news', (_, res) => {
+  const news = (Array.isArray(data.news) ? data.news : [])
+    .slice().sort((a, b) => b.created - a.created)
+    .map(({ id, title, body, created }) => ({ id, title, body, created }));
+  res.set('Cache-Control', 'no-store');
+  res.json(news);
+});
+
 const AUDIO_EXT = ['.wav', '.mp3', '.ogg'];
 const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
 const upload = multer({
@@ -126,7 +136,6 @@ const avatarUpload = multer({
     cb(ok ? null : new Error('bad_avatar_type'), ok);
   }
 }).single('avatar');
-
 
 const rm = (...files) => files.filter(Boolean).forEach(f => fs.unlink(f.path || f, () => {}));
 const lastSubmit = new Map();
@@ -161,7 +170,6 @@ app.post('/api/submit', (req, res, next) => {
     res.json({ ok: true, linked: !!u });
   });
 });
-
 // ---------- вход / регистрация / профиль ----------
 const attempts = new Map();
 const tooMany = (map, ip, max, ms) => {
@@ -304,6 +312,32 @@ const mapTrack = t => ({
   rated: !!t.rated, total: t.total, scores: t.scores,
   audioUrl: `/api/admin/audio/${t.id}`, coverUrl: `/api/admin/cover/${t.id}`
 });
+
+// Управление новостями доступно только авторизованному администратору.
+app.get('/api/admin/news', adminAuth, (req, res) => {
+  res.json((Array.isArray(data.news) ? data.news : []).slice().sort((a, b) => b.created - a.created));
+});
+app.post('/api/admin/news', adminAuth, (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const body = String(req.body?.body || '').trim();
+  if (!title || !body) return res.status(400).json({ error: 'Заполни заголовок и текст новости' });
+  if (title.length > 120) return res.status(400).json({ error: 'Заголовок не должен быть длиннее 120 символов' });
+  if (body.length > 5000) return res.status(400).json({ error: 'Текст новости не должен быть длиннее 5000 символов' });
+  if (!Array.isArray(data.news)) data.news = [];
+  const item = { id: crypto.randomBytes(8).toString('hex'), title, body, created: Date.now() };
+  data.news.push(item);
+  save();
+  res.status(201).json(item);
+});
+app.delete('/api/admin/news/:id', adminAuth, (req, res) => {
+  if (!Array.isArray(data.news)) data.news = [];
+  const before = data.news.length;
+  data.news = data.news.filter(item => String(item.id) !== String(req.params.id));
+  if (data.news.length === before) return res.status(404).json({ error: 'Новость не найдена' });
+  save();
+  res.json({ ok: true });
+});
+
 app.get('/api/admin/tracks', adminAuth, (req, res) => {
   const pending = data.tracks.filter(t => !t.rated).sort((a, b) => a.created - b.created).map(mapTrack);
   const rated = data.tracks.filter(t => t.rated).sort((a, b) => b.rated_at - a.rated_at).slice(0, 200).map(mapTrack);

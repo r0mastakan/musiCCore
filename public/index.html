@@ -51,6 +51,14 @@
 
   <section class="ticker" aria-label="Возможности musiCCore"><div>DEMO REVIEW <b>✳</b> ARTIST COMMUNITY <b>✳</b> YOUR NEXT RELEASE <b>✳</b> HONEST FEEDBACK <b>✳</b> DEMO REVIEW <b>✳</b> ARTIST COMMUNITY <b>✳</b></div></section>
 
+  <section class="news-section" id="news">
+    <div class="news-heading">
+      <div><div class="eyebrow">ЧТО НОВОГО?</div><h2>Новости</h2><div class="news-version">musiCCore · v. 0.1.0</div></div>
+      <span class="news-live"><i></i> ОБНОВЛЕНИЯ ПЛАТФОРМЫ</span>
+    </div>
+    <div class="news-list" id="homeNews"><div class="news-empty">Загружаем новости...</div></div>
+  </section>
+
   <section class="section-block" id="how">
     <div class="section-heading"><div><div class="eyebrow">ПРОСТО НАЧАТЬ</div><h2>От первой демки<br>до нового уровня.</h2></div><p>Никакой сложной системы. Просто загрузи трек, дождись разбора и используй обратную связь, чтобы стать лучше.</p></div>
     <div class="steps steps-modern">
@@ -67,6 +75,19 @@
   </section>
 
   <footer class="site-footer"><a class="footer-brand" href="/"><img class="footer-logo" src="/brand-logo.webp" alt="">musiCCore</a><span>Место, где начинается твой звук.</span><div><a href="/cabinet">Кабинет</a><a href="/settings">Настройки</a><a href="https://t.me/r0ma_stakann" target="_blank" rel="noopener">Telegram</a></div><small>© musiCCore · by рома стакан</small></footer>
+  <script>
+  (async function loadHomeNews(){
+    const root = document.getElementById('homeNews');
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    try {
+      const response = await fetch('/api/news', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Не удалось загрузить новости');
+      const news = await response.json();
+      if (!Array.isArray(news) || !news.length) { root.innerHTML = '<div class="news-empty">Пока новостей нет. Скоро здесь появятся обновления musiCCore.</div>'; return; }
+      root.innerHTML = news.map(item => `<article class="news-item"><div class="news-item-meta"><span>${esc(new Date(item.created).toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'}))}</span><span class="news-dot">✳</span></div><div class="news-item-content"><h3>${esc(item.title)}</h3><p>${esc(item.body).replace(/\n/g, '<br>')}</p></div></article>`).join('');
+    } catch (error) { root.innerHTML = '<div class="news-empty">Не удалось загрузить новости. Попробуй обновить страницу.</div>'; }
+  })();
+  </script>
 </main>
 </body>
 </html>
