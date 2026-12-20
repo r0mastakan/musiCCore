@@ -3,46 +3,69 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>musiCCore by рома стакан</title>
+<meta name="theme-color" content="#090a12">
+<meta name="description" content="musiCCore — платформа для независимых артистов. Загружай демо, получай честные оценки и развивай своё звучание.">
+<title>musiCCore — место, где начинается твой звук</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <script src="/theme.js" defer></script>
 </head>
 <body class="home">
-<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
-<div class="layout">
-<aside class="side">
-  <a class="brand" href="/">musiCCore<small>by рома стакан</small></a>
-  <nav>
-    <a class="sbtn " href="/demo">🎤 Оценка демо</a>
-    <button class="sbtn off" disabled title="Скоро">🎵 Музыкальная лента <em>скоро</em></button>
-    <a class="sbtn " href="/cabinet">👤 Личный кабинет</a>
-    <a class="sbtn" href="/settings">⚙️ Настройки</a>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+<header class="site-header">
+  <a class="wordmark" href="/" aria-label="musiCCore — главная"><span class="mark">m</span><span>musiC<span class="word-accent">Core</span><small>ТВОЙ ЗВУК. ТВОЯ СЦЕНА.</small></span></a>
+  <nav class="top-nav" aria-label="Основная навигация">
+    <a href="#how">Как это работает</a>
+    <a href="#why">Возможности</a>
+    <a href="/cabinet">Личный кабинет</a>
   </nav>
-  <div class="foot"><a href="/admin">Вход для админа</a></div>
-</aside>
-<main>
-  <section class="hero">
-    <div class="hero-wrap">
-    <div class="hero-text">
-    <h1>musiCCore</h1>
-    <div class="by">by рома стакан</div>
-    <p class="desc">Площадка для артистов: закидывай свою демку, а я послушаю и оценю её по критериям. Результат и разбор оценки ты увидишь у себя в личном кабинете.</p>
-    <p style="margin-top:28px"><a class="main" href="/demo">Закинуть демку</a></p>
+  <div class="header-actions">
+    <a class="header-login" href="/cabinet">Войти</a>
+    <a class="button button-small" href="/demo">Загрузить демо <span>↗</span></a>
+  </div>
+</header>
+
+<main class="landing">
+  <section class="hero hero-modern">
+    <div class="hero-copy">
+      <div class="eyebrow"><span class="live-dot"></span> ПЛАТФОРМА ДЛЯ НЕЗАВИСИМЫХ АРТИСТОВ</div>
+      <h1>Твой звук<br>заслуживает <span>быть услышанным.</span></h1>
+      <p class="hero-description">Загружай демо, делись музыкой и получай честную обратную связь по важным критериям. Развивай своё звучание вместе с musiCCore.</p>
+      <div class="hero-buttons">
+        <a class="button" href="/demo">Отправить демо <span>↗</span></a>
+        <a class="button button-secondary" href="/cabinet">Мой кабинет</a>
+      </div>
+      <div class="hero-proof"><div class="proof-avatars"><i>♪</i><i>♫</i><i>✳</i></div><span>Для тех, кто создаёт музыку<br><b>и хочет расти дальше</b></span></div>
     </div>
-    <div class="vinyl"></div>
-    </div>
-    <div class="eq" id="eq"></div>
-    <div class="steps">
-      <div class="card"><b>1. Отправь демку</b><span>Файл до 5 минут, название, имя артиста и обложка.</span></div>
-      <div class="card"><b>2. Получи оценку</b><span>Каждый трек оценивается по нескольким критериям.</span></div>
-      <div class="card"><b>3. Следи в кабинете</b><span>Все твои треки и оценки в одном месте.</span></div>
+    <div class="hero-art" aria-label="Абстрактная музыкальная визуализация">
+      <div class="art-glow"></div><div class="art-ring ring-a"></div><div class="art-ring ring-b"></div>
+      <div class="art-disc"><div class="disc-label"><span>mC</span><small>YOUR SOUND<br>YOUR STORY</small></div></div>
+      <div class="art-tag tag-top"><span class="tag-icon">♫</span><span><b>Твоя музыка</b><small>Твой следующий шаг</small></span></div>
+      <div class="art-tag tag-bottom"><span class="sound-bars"><i></i><i></i><i></i><i></i><i></i></span><span><b>Найди своё звучание</b><small>От демо до результата</small></span></div>
+      <div class="art-caption">MUSIC IS A PROCESS — KEEP CREATING</div>
     </div>
   </section>
+
+  <section class="ticker" aria-label="Возможности musiCCore"><div>DEMO REVIEW <b>✳</b> ARTIST COMMUNITY <b>✳</b> YOUR NEXT RELEASE <b>✳</b> HONEST FEEDBACK <b>✳</b> DEMO REVIEW <b>✳</b> ARTIST COMMUNITY <b>✳</b></div></section>
+
+  <section class="section-block" id="how">
+    <div class="section-heading"><div><div class="eyebrow">ПРОСТО НАЧАТЬ</div><h2>От первой демки<br>до нового уровня.</h2></div><p>Никакой сложной системы. Просто загрузи трек, дождись разбора и используй обратную связь, чтобы стать лучше.</p></div>
+    <div class="steps steps-modern">
+      <article class="feature-card"><div class="feature-top"><span>01 / UPLOAD</span><span class="feature-symbol">↗</span></div><div class="feature-icon">♫</div><h3>Загрузи демо</h3><p>Добавь аудиофайл, название, имя артиста и обложку. Твой трек появится в личном кабинете.</p></article>
+      <article class="feature-card featured"><div class="feature-top"><span>02 / FEEDBACK</span><span class="feature-symbol">✳</span></div><div class="feature-icon">◉</div><h3>Получи честную оценку</h3><p>Разбор по критериям: подача, текст, аранжировка, звук и атмосфера трека.</p></article>
+      <article class="feature-card"><div class="feature-top"><span>03 / GROW</span><span class="feature-symbol">↗</span></div><div class="feature-icon">⌁</div><h3>Следи за прогрессом</h3><p>Все отправленные демо и оценки собраны в одном месте — в твоём кабинете.</p></article>
+    </div>
+  </section>
+
+  <section class="manifesto" id="why">
+    <div class="manifesto-mark">m<span>C</span></div>
+    <div><div class="eyebrow">ТВОЯ МУЗЫКА — ТВОИ ПРАВИЛА</div><h2>Не жди идеального момента.<br><span>Создай его вместе с musiCCore.</span></h2></div>
+    <a class="button" href="/demo">Начать сейчас <span>↗</span></a>
+  </section>
+
+  <footer class="site-footer"><a class="footer-brand" href="/">musiCCore</a><span>Место, где начинается твой звук.</span><div><a href="/cabinet">Кабинет</a><a href="/settings">Настройки</a><a href="https://t.me/r0ma_stakann" target="_blank" rel="noopener">Telegram</a></div><small>© musiCCore · by рома стакан</small></footer>
 </main>
-</div>
-<script>
-const eq=document.getElementById('eq');
-for(let i=0;i<48;i++){const b=document.createElement('span');b.style.animationDelay=(-Math.random()*1.1).toFixed(2)+'s';b.style.animationDuration=(0.7+Math.random()*0.9).toFixed(2)+'s';eq.appendChild(b);}
-</script>
 </body>
 </html>
