@@ -81,6 +81,7 @@ const page = f => (_, res) => res.sendFile(path.join(__dirname, 'public', f));
 app.get('/admin', page('admin.html'));
 app.get('/demo', page('demo.html'));
 app.get('/cabinet', page('cabinet.html'));
+app.get('/profile/:id', page('profile.html'));
 app.get('/settings', page('settings.html'));
 
 const userOf = req => req.session.uid ? data.users.find(x => x.id === req.session.uid) : null;
@@ -89,6 +90,7 @@ const adminAuth = (req, res, next) => { const u = userOf(req); if (!u || u.role 
 const pub = u => ({
   id: u.id, nick: u.nick, verified: !!u.verified, role: u.role || 'artist',
   artistName: u.artistName || '', about: u.about || '', contact: u.contact || '', theme: u.theme || 'default',
+  avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
   ...(u.role === 'admin' ? { telegram: tg() } : {})
 });
 const nickError = n => (n.length < 3 || n.length > 30) ? 'Ник: от 3 до 30 символов' : /[<>]/.test(n) ? 'В нике нельзя использовать < и >' : null;
@@ -110,6 +112,21 @@ const upload = multer({
     cb(ok ? null : new Error('bad_type'), ok);
   }
 }).fields([{ name: 'audio', maxCount: 1 }, { name: 'cover', maxCount: 1 }]);
+
+// Аватар профиля: отдельная загрузка, до 5 МБ.
+const avatarUpload = multer({
+  storage: multer.diskStorage({
+    destination: UP,
+    filename: (req, file, cb) => cb(null, 'avatar-' + crypto.randomBytes(16).toString('hex') + path.extname(file.originalname).toLowerCase())
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const ok = IMG_EXT.includes(ext) && ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype);
+    cb(ok ? null : new Error('bad_avatar_type'), ok);
+  }
+}).single('avatar');
+
 
 const rm = (...files) => files.filter(Boolean).forEach(f => fs.unlink(f.path || f, () => {}));
 const lastSubmit = new Map();
@@ -209,6 +226,55 @@ app.put('/api/profile', userAuth, (req, res) => {
   save();
   res.json(pub(u));
 });
+// Загрузка и замена аватарки текущего пользователя.
+app.post('/api/profile/avatar', userAuth, (req, res) => {
+  avatarUpload(req, res, err => {
+    if (err) {
+      const message = err.message === 'bad_avatar_type'
+        ? 'Поддерживаются JPG, PNG и WEBP'
+        : 'Аватар не должен быть больше 5 МБ';
+      return res.status(400).json({ error: message });
+    }
+    if (!req.file) return res.status(400).json({ error: 'Выбери изображение' });
+    const old = req.user.avatar;
+    req.user.avatar = req.file.filename;
+    save();
+    if (old && old !== req.user.avatar) rm(path.join(UP, path.basename(old)));
+    res.json(pub(req.user));
+  });
+});
+
+// Публичная информация профиля и опубликованные демо.
+app.get('/api/public-profile/:id', (req, res) => {
+  const u = data.users.find(x => x.id === Number(req.params.id));
+  if (!u) return res.status(404).json({ error: 'Профиль не найден' });
+  const tracks = data.tracks
+    .filter(t => t.userId === u.id)
+    .sort((a, b) => b.created - a.created)
+    .map(t => ({ id: t.id, title: t.title, artist: t.artist, created: t.created, rated: !!t.rated, total: t.total, coverUrl: `/api/public-track-cover/${t.id}` }));
+  res.json({
+    id: u.id, nick: u.nick, artistName: u.artistName || '', about: u.about || '',
+    role: u.role || 'artist', verified: !!u.verified,
+    avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
+    tracksCount: tracks.length, tracks
+  });
+});
+
+app.get('/api/avatar/:id', (req, res) => {
+  const u = data.users.find(x => x.id === Number(req.params.id));
+  if (!u || !u.avatar) return res.sendFile(path.join(__dirname, 'public', 'default-cover.svg'));
+  const file = path.basename(u.avatar);
+  const full = path.join(UP, file);
+  if (!fs.existsSync(full)) return res.sendFile(path.join(__dirname, 'public', 'default-cover.svg'));
+  res.sendFile(full);
+});
+
+app.get('/api/public-track-cover/:id', (req, res) => {
+  const t = data.tracks.find(x => x.id === Number(req.params.id));
+  if (!t || !t.userId) return res.sendStatus(404);
+  res.sendFile(t.cover ? path.join(UP, path.basename(t.cover)) : path.join(__dirname, 'public', 'default-cover.svg'));
+});
+
 app.post('/api/password', userAuth, (req, res) => {
   const { current, next } = req.body || {};
   if (!bcrypt.compareSync(String(current || ''), req.user.hash)) return res.status(400).json({ error: 'Текущий пароль неверный' });

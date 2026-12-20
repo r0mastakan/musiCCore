@@ -555,3 +555,45 @@ body[data-theme] .manifesto-mark{background:#000!important}
   .landing-logo{width:36px;height:36px}
   .admin-brand{font-size:17px}
 }
+
+
+/* ================= TikTok-inspired artist profiles ================= */
+.profile-editor{max-width:900px;margin:0 auto}
+.profile-editor-head{display:flex;align-items:center;gap:26px;padding-bottom:24px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.profile-avatar-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;flex:none}
+.profile-avatar,.public-avatar{width:132px;height:132px;border-radius:50%;object-fit:cover;background:var(--card2);border:3px solid var(--line);box-shadow:0 10px 35px rgba(0,0,0,.2)}
+.avatar-upload{display:inline-flex;align-items:center;justify-content:center;margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:999px;color:var(--text);background:var(--card2);font-weight:650;cursor:pointer}
+.avatar-upload:hover,.profile-public-link:hover{border-color:var(--acc);color:var(--acc)}
+.profile-editor-copy h2{margin:5px 0}.profile-editor-copy p{margin:0 0 10px}
+.profile-public-link{display:inline-flex;text-decoration:none;font-size:14px;font-weight:650;border:1px solid var(--line);border-radius:999px;padding:7px 13px}
+.profile-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.profile-form-grid label{margin-top:0}
+.profile-form-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:18px}
+.profile-form-footer .hint{max-width:430px}
+.public-profile{max-width:900px;margin:26px auto}
+.public-profile-card{padding:clamp(22px,4vw,42px)}
+.public-profile-top{display:flex;align-items:center;gap:28px}
+.public-avatar{width:156px;height:156px;flex:none}
+.public-profile-info h1{font-size:clamp(28px,5vw,42px);margin:5px 0 0;letter-spacing:-.7px}
+.public-handle{color:var(--mute);font-size:15px;margin-top:2px}
+.public-stats{display:flex;gap:20px;margin-top:14px;color:var(--mute);font-size:14px}
+.public-stats b{color:var(--text);font-size:17px}
+.public-about{white-space:pre-wrap;max-width:650px;margin:24px 0;color:var(--text)}
+.public-tracks-section{margin-top:30px}
+.public-section-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.public-section-title h2{margin:3px 0}
+.public-tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.public-track{display:flex;align-items:center;gap:13px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.public-track img{width:76px;height:76px;object-fit:cover;border-radius:10px;flex:none;background:var(--card2)}
+.public-track>div{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.public-track b{overflow-wrap:anywhere}
+.public-track small{color:var(--mute)}
+.public-rating{font-size:12px;color:var(--ok);font-weight:700}
+@media(max-width:620px){
+ .profile-editor-head,.public-profile-top{align-items:flex-start;gap:16px}
+ .profile-avatar{width:104px;height:104px}
+ .public-avatar{width:112px;height:112px}
+ .profile-form-grid,.public-tracks{grid-template-columns:1fr}
+ .profile-form-footer{align-items:flex-start;flex-direction:column}
+ .public-profile-card{padding:20px}
+}

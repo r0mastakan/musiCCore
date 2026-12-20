@@ -56,16 +56,31 @@
     </div>
 
     <div id="vProf" style="display:none">
-      <div class="two">
-        <div class="card">
-          <h2>Мои данные</h2>
-          <label>Ник (для входа)</label><input type="text" id="pn" maxlength="30">
-          <label>Имя артиста</label><input type="text" id="pa" maxlength="100">
-          <label>Контакт (Telegram, ссылка и т.п.)</label><input type="text" id="pc" maxlength="100">
-          <label>О себе</label><textarea id="pab" maxlength="500"></textarea>
-          <div class="msg" id="pmsg"></div>
-          <div style="margin-top:18px"><button class="main" id="ps">Сохранить</button></div>
+      <div class="profile-editor card">
+        <div class="profile-editor-head">
+          <div class="profile-avatar-wrap">
+            <img id="avatarPreview" class="profile-avatar" src="/default-cover.svg" alt="Аватар профиля">
+            <label class="avatar-upload" for="avatarFile">Изменить фото</label>
+            <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          </div>
+          <div class="profile-editor-copy">
+            <div class="eyebrow">ТВОЯ СТРАНИЦА АРТИСТА</div>
+            <h2>Оформление профиля</h2>
+            <p class="mute">Добавь аватарку, выбери ник и расскажи о своей музыке.</p>
+            <a id="publicProfileLink" class="profile-public-link" href="#" target="_blank" rel="noopener">Открыть публичный профиль ↗</a>
+          </div>
         </div>
+        <div class="profile-form-grid">
+          <div><label>Никнейм</label><input type="text" id="pn" maxlength="30" autocomplete="nickname"></div>
+          <div><label>Имя артиста</label><input type="text" id="pa" maxlength="100"></div>
+        </div>
+        <label>Описание профиля</label><textarea id="pab" maxlength="500" placeholder="Расскажи, кто ты и какую музыку создаёшь…"></textarea>
+        <label>Контакт (Telegram, ссылка и т.п.)</label><input type="text" id="pc" maxlength="100">
+        <div class="profile-form-footer"><span class="hint">Описание — до 500 символов. Фото — JPG, PNG или WEBP до 5 МБ.</span><button class="main" id="ps">Сохранить изменения</button></div>
+        <div class="msg" id="pmsg"></div>
+      </div>
+      <div class="two" style="margin-top:20px">
+        <div class="card">
         <div class="card">
           <h2>Сменить пароль</h2>
           <label>Текущий пароль</label><input type="password" id="pw0" autocomplete="current-password">
@@ -96,8 +111,11 @@ function showAuth(){ $('auth').style.display='block'; $('cab').style.display='no
 function enter(me){
   if(me.role==='admin'){ location.href='/admin'; return; }
   $('auth').style.display='none'; $('cab').style.display='block';
+  window.currentMe=me;
   $('hi').textContent=me.artistName||me.nick;
   $('pn').value=me.nick; $('pa').value=me.artistName; $('pc').value=me.contact; $('pab').value=me.about;
+  $('avatarPreview').src=me.avatarUrl||'/default-cover.svg';
+  $('publicProfileLink').href='/profile/'+me.id;
   view('tracks'); loadTracks();
 }
 api('/api/me').then(enter).catch(showAuth);
@@ -135,10 +153,33 @@ async function loadTracks(){
 }
 
 $('ps').onclick=async()=>{
-  try{ const me=await api('/api/profile',{method:'PUT',body:{nick:$('pn').value,artistName:$('pa').value,contact:$('pc').value,about:$('pab').value}});
-    $('hi').textContent=me.artistName||me.nick; say('pmsg','Сохранено',true); }
-  catch(e){ say('pmsg',e.message); }
+  const b=$('ps'); b.disabled=true;
+  try{
+    const me=await api('/api/profile',{method:'PUT',body:{nick:$('pn').value,artistName:$('pa').value,contact:$('pc').value,about:$('pab').value}});
+    window.currentMe=me; $('hi').textContent=me.artistName||me.nick;
+    $('publicProfileLink').href='/profile/'+me.id;
+    say('pmsg','Изменения сохранены',true);
+  }catch(e){ say('pmsg',e.message); }
+  finally{ b.disabled=false; }
 };
+
+$('avatarFile').addEventListener('change',async()=>{
+  const file=$('avatarFile').files[0]; if(!file)return;
+  if(file.size>5*1024*1024){say('pmsg','Фото больше 5 МБ');$('avatarFile').value='';return;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){say('pmsg','Выбери JPG, PNG или WEBP');$('avatarFile').value='';return;}
+  const preview=URL.createObjectURL(file); $('avatarPreview').src=preview;
+  const fd=new FormData(); fd.append('avatar',file);
+  try{
+    const r=await fetch('/api/profile/avatar',{method:'POST',body:fd});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||'Не удалось загрузить фото');
+    window.currentMe=j; $('avatarPreview').src=j.avatarUrl+'-'+Date.now();
+    say('pmsg','Аватарка обновлена',true);
+  }catch(e){
+    $('avatarPreview').src=window.currentMe?.avatarUrl||'/default-cover.svg';
+    say('pmsg',e.message);
+  }finally{$('avatarFile').value='';URL.revokeObjectURL(preview);}
+});
 $('pws').onclick=async()=>{
   if($('pw1').value!==$('pw2').value) return say('wmsg','Новые пароли не совпадают');
   try{ await api('/api/password',{method:'POST',body:{current:$('pw0').value,next:$('pw1').value}});
