@@ -25,9 +25,8 @@
         <img id="publicAvatar" class="public-avatar" src="/default-cover.svg" alt="Аватар">
         <div class="public-profile-info">
           <div class="eyebrow">ПРОФИЛЬ АРТИСТА</div>
-          <h1 id="publicNick"></h1>
+          <h1 id="publicNick" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"></h1>
           <div class="public-handle" id="publicHandle"></div>
-          <div id="publicBadges" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
           <div class="public-stats"><span><b id="trackCount">0</b> треков</span></div>
         </div>
       </div>
@@ -51,9 +50,9 @@ async function init(){
   const p=await r.json(); if(!r.ok)throw new Error(p.error||'Профиль не найден');
   $('profileLoading').hidden=true;$('publicProfile').hidden=false;
   $('publicAvatar').src=p.avatarUrl||'/default-cover.svg';
-  $('publicNick').textContent=p.artistName||p.nick;
+  const hasBlueCheck=(p.badges||[]).some(b=>b.type==='blue_check');
+  $('publicNick').innerHTML=esc(p.artistName||p.nick)+(hasBlueCheck?' <span title="Подтверждённый артист musiCCore" aria-label="Подтверждённый артист" style="display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:#2696ff;color:#fff;font-size:13px;font-weight:900;line-height:1;vertical-align:middle">✓</span>':'');
   $('publicHandle').textContent='@'+p.nick;
-  $('publicBadges').innerHTML=(p.badges||[]).map(b=>b.type==='blue_check'?'<span title="Подтверждённый артист musiCCore" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:20px;background:rgba(38,150,255,.13);color:#2696ff;font-size:13px;font-weight:700">✓ Подтверждённый артист</span>':'').join('');
   $('trackCount').textContent=p.tracksCount;
   $('publicAbout').textContent=p.about||'Автор пока ничего не рассказал о себе.';
   $('publicTracks').innerHTML=p.tracks.length?p.tracks.map(t=>`<article class="public-track"><img src="${esc(t.coverUrl)}" alt=""><div><b>${esc(t.title)}</b><small>${esc(t.artist)} · ${new Date(t.created).toLocaleDateString('ru-RU')}</small>${t.rated&&t.total!==null?`<span class="public-rating">Оценка ${Number(t.total).toFixed(1)}/10</span>`:'<span class="pill">На рассмотрении</span>'}</div></article>`).join(''):'<div class="empty card">У этого артиста пока нет загруженных треков.</div>';
