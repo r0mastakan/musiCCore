@@ -309,11 +309,11 @@ app.get('/api/admin/users/:id', adminAuth, (req, res) => {
   if (!u) return res.status(404).json({ error: 'Пользователь не найден' });
   const tracksCount = data.tracks.filter(t => t.userId === u.id).length;
   res.set('Cache-Control', 'no-store');
-  res.json({ id:u.id, nick:u.nick, artistName:u.artistName||'', about:u.about||'', role:u.role||'artist', avatarUrl:u.avatar?`/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}`:'', tracksCount, badges:Array.isArray(u.badges)?u.badges:[] });
+  res.json({ id:u.id, nick:u.nick, artistName:u.artistName||'', about:u.about||'', role:u.role||'artist', canManageBadges:(u.role||'artist')!=='admin' || u.id===req.user.id, avatarUrl:u.avatar?`/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}`:'', tracksCount, badges:Array.isArray(u.badges)?u.badges:[] });
 });
 app.post('/api/admin/users/:id/badges', adminAuth, (req, res) => {
-  const u = data.users.find(x => x.id === Number(req.params.id) && (x.role || 'artist') !== 'admin');
-  if (!u) return res.status(404).json({ error: 'Артист не найден' });
+  const u = data.users.find(x => x.id === Number(req.params.id) && ((x.role || 'artist') !== 'admin' || x.id === req.user.id));
+  if (!u) return res.status(404).json({ error: 'Пользователь не найден или недоступен для управления' });
   const type = String(req.body?.type || '');
   if (type !== 'blue_check') return res.status(400).json({ error: 'Неизвестный бейдж' });
   if (!Array.isArray(u.badges)) u.badges = [];
@@ -324,8 +324,8 @@ app.post('/api/admin/users/:id/badges', adminAuth, (req, res) => {
   res.json({ badges:u.badges });
 });
 app.delete('/api/admin/users/:id/badges/:type', adminAuth, (req, res) => {
-  const u = data.users.find(x => x.id === Number(req.params.id) && (x.role || 'artist') !== 'admin');
-  if (!u) return res.status(404).json({ error: 'Артист не найден' });
+  const u = data.users.find(x => x.id === Number(req.params.id) && ((x.role || 'artist') !== 'admin' || x.id === req.user.id));
+  if (!u) return res.status(404).json({ error: 'Пользователь не найден или недоступен для управления' });
   u.badges = (Array.isArray(u.badges)?u.badges:[]).filter(b => b.type !== req.params.type);
   u.visibleBadges = (Array.isArray(u.visibleBadges)?u.visibleBadges:[]).filter(x => x !== req.params.type);
   save(); res.json({ badges:u.badges });

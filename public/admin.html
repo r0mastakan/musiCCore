@@ -91,6 +91,13 @@
       <div class="card">
         <h2>Мои данные</h2>
         <label>Ник (для входа)</label><input type="text" id="an" maxlength="30">
+        <div style="display:flex;align-items:center;gap:14px;margin:12px 0 18px">
+          <img id="adminAvatarPreview" src="/default-cover.svg" alt="Аватар администратора" style="width:76px;height:76px;object-fit:cover;border-radius:50%;border:1px solid var(--line,#333)">
+          <div><label class="ghost" for="adminAvatarFile" style="display:inline-flex;cursor:pointer;padding:9px 12px">Изменить аватарку</label>
+            <input id="adminAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            <div class="hint">JPG, PNG или WEBP, до 5 МБ.</div></div>
+        </div>
+        <label>Описание профиля</label><textarea id="adminAbout" maxlength="500" rows="4" placeholder="Расскажи о себе..."></textarea>
         <label>Telegram для окна «приём закрыт» (без @)</label><input type="text" id="atg" maxlength="40">
         <div class="hint">Это окно видят артисты, когда приём демок выключен.</div>
         <div class="msg" id="amsg"></div>
@@ -324,7 +331,7 @@ async function loadAdminArtist(id){
     $('adminArtistAvatar').src=p.avatarUrl||'/default-cover.svg';
     $('adminArtistName').textContent=p.artistName||p.nick;
     $('adminArtistHandle').textContent='@'+p.nick+(p.role==='admin'?' · Администратор':'');
-    $('adminBadgeManager').style.display=p.role==='admin'?'none':'';
+    $('adminBadgeManager').style.display=p.canManageBadges?'':'none';
     $('adminArtistStats').textContent=(p.tracksCount||0)+' треков';
     $('adminArtistAbout').textContent=p.about||'Артист пока ничего не рассказал о себе.';
     renderAdminBadges(p.badges||[]);
@@ -346,7 +353,7 @@ $('adminGrantBlueBadge').onclick=async()=>{
 };
 
 const say = (id,text,ok)=>{ const m=$(id); m.textContent=text; m.className='msg '+(ok?'ok':'err'); };
-async function loadProf(){ const me=await api('/api/me'); $('an').value=me.nick; $('atg').value=me.telegram||''; ['amsg','wmsg'].forEach(i=>$(i).className='msg'); }
+async function loadProf(){ const me=await api('/api/me'); $('an').value=me.nick; $('atg').value=me.telegram||''; $('adminAbout').value=me.about||''; $('adminAvatarPreview').src=me.avatarUrl||'/default-cover.svg'; ['amsg','wmsg'].forEach(i=>$(i).className='msg'); }
 const adminThemeNames={default:'Стандартная',mono:'Ч/Б',ember:'Красный уголь',purple:'Фиолетовая ночь',forest:'Изумрудный лес',ocean:'Глубокий океан',rose:'Розовый шум'};
 async function loadAdminSettings(){
   try{
@@ -372,9 +379,24 @@ $('adminThemeGrid').addEventListener('click',async e=>{
   }catch(err){ $('adminThemeStatus').textContent=err.message; }
 });
 $('as').onclick=async()=>{
-  try{ const me=await api('/api/profile',{method:'PUT',body:{nick:$('an').value,telegram:$('atg').value}}); $('nick').textContent=me.nick; $('atg').value=me.telegram; say('amsg','Сохранено',true); }
+  try{ const me=await api('/api/profile',{method:'PUT',body:{nick:$('an').value,telegram:$('atg').value,about:$('adminAbout').value}}); $('nick').textContent=me.nick; $('atg').value=me.telegram; say('amsg','Сохранено',true); }
   catch(e){ say('amsg',e.message); }
 };
+$('adminAvatarFile').addEventListener('change',async()=>{
+  const file=$('adminAvatarFile').files[0]; if(!file)return;
+  if(file.size>5*1024*1024){say('amsg','Фото больше 5 МБ');$('adminAvatarFile').value='';return;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){say('amsg','Выбери JPG, PNG или WEBP');$('adminAvatarFile').value='';return;}
+  const preview=URL.createObjectURL(file); $('adminAvatarPreview').src=preview;
+  const fd=new FormData(); fd.append('avatar',file);
+  try{
+    const r=await fetch('/api/profile/avatar',{method:'POST',body:fd});
+    const j=await r.json().catch(()=>({})); if(!r.ok)throw new Error(j.error||'Не удалось загрузить фото');
+    $('adminAvatarPreview').src=(j.avatarUrl||'/default-cover.svg')+'?t='+Date.now();
+    say('amsg','Аватарка обновлена',true);
+  }catch(e){$('adminAvatarPreview').src='/default-cover.svg';say('amsg',e.message);}
+  finally{$('adminAvatarFile').value='';URL.revokeObjectURL(preview);}
+});
+
 $('pws').onclick=async()=>{
   if($('pw1').value!==$('pw2').value) return say('wmsg','Новые пароли не совпадают');
   try{ await api('/api/password',{method:'POST',body:{current:$('pw0').value,next:$('pw1').value}}); ['pw0','pw1','pw2'].forEach(i=>$(i).value=''); say('wmsg','Пароль изменён',true); }
