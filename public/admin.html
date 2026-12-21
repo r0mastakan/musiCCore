@@ -339,7 +339,7 @@ async function loadAdminArtist(id){
     $('adminArtistStats').textContent=(p.tracksCount||0)+' треков · '+(p.followersCount||0)+' подписчиков · '+(p.followingCount||0)+' подписки';
     $('adminArtistAbout').textContent=p.about||'Артист пока ничего не рассказал о себе.';
     renderAdminBadges(p.badges||[]);
-    $('adminGrantBlueBadge').textContent='Выдать'; $('adminGrantBlueBadge').disabled=(p.badges||[]).some(b=>b.type==='blue_check');
+    $('adminGrantBlueBadge').textContent='Выдать';
   }catch(e){$('adminArtistName').textContent='Не удалось загрузить профиль';$('adminBadgeMsg').textContent=e.message;}
 }
 function renderAdminBadges(badges){
@@ -352,6 +352,11 @@ function renderAdminBadges(badges){
 }
 $('adminArtistSearchResults').addEventListener('click',e=>{const b=e.target.closest('[data-artist-id]');if(b)loadAdminArtist(b.dataset.artistId);});
 $('adminProfileBack').onclick=()=>{view('search');document.querySelectorAll('[data-admin-tab]').forEach(x=>x.classList.toggle('active',x.dataset.adminTab==='search'));};
+$('adminBadgeType').addEventListener('change',()=>{
+  const badges=Array.from($('adminBadgeList').querySelectorAll('[data-remove-badge]')).map(x=>x.dataset.removeBadge);
+  $('adminGrantBlueBadge').disabled=badges.includes($('adminBadgeType').value);
+});
+
 $('adminGrantBlueBadge').onclick=async()=>{
   if(!currentAdminArtistId)return;
   const b=$('adminGrantBlueBadge');b.disabled=true;

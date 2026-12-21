@@ -101,8 +101,26 @@
 .artist-finder-name { display: block; font-size: 13px; font-weight: 800; }
 .artist-finder-nick { display: block; margin-top: 3px; color: #9691aa; font-size: 12px; }
 .artist-finder-message { padding: 13px 12px; color: #aaa5bd; font-size: 13px; }
+/* Поиск артистов расположен в шапке рядом со входом. */
+.site-header .header-actions .artist-finder {
+  width: min(250px, 24vw); margin: 0; flex: 0 1 250px;
+}
+.site-header .artist-finder-label {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+.site-header .artist-finder-input-wrap { min-height: 42px; padding: 0 12px; gap: 8px; border-radius: 12px; }
+.site-header .artist-finder-input { font-size: 12px; }
+.site-header .artist-finder-results { z-index: 30; }
+@media (max-width: 900px) {
+  .site-header .header-actions .artist-finder { width: 190px; flex-basis: 190px; }
+}
 @media (max-width: 640px) {
-  .artist-finder { width: calc(100% - 32px); margin-top: 17px; }
+  .site-header { flex-wrap: wrap; }
+  .site-header .header-actions { width: 100%; flex-wrap: wrap; gap: 9px; }
+  .site-header .header-actions .artist-finder { order: 0; width: 100%; flex: 1 1 100%; }
+  .site-header .header-actions .header-login { order: 1; }
+  .site-header .header-actions > .button { order: 2; }
 }
 </style>
 
@@ -117,23 +135,22 @@
     <a href="/cabinet">Личный кабинет</a>
   </nav>
   <div class="header-actions">
+    <section class="artist-finder" aria-label="Поиск артистов">
+      <label class="artist-finder-label" for="artistFinderInput">Найти артиста</label>
+      <div class="artist-finder-input-wrap">
+        <span class="artist-finder-icon" aria-hidden="true">⌕</span>
+        <input id="artistFinderInput" class="artist-finder-input" type="search"
+          placeholder="Найти артиста..." autocomplete="off"
+          aria-controls="artistFinderResults" aria-expanded="false">
+      </div>
+      <div id="artistFinderResults" class="artist-finder-results" role="listbox"></div>
+    </section>
     <a class="header-login" href="/cabinet">Войти</a>
     <a class="button button-small" href="/demo">Загрузить демо <span>↗</span></a>
   </div>
 </header>
 
 <main class="landing">
-
-  <section class="artist-finder" aria-label="Поиск артистов">
-    <label class="artist-finder-label" for="artistFinderInput">Найти артиста</label>
-    <div class="artist-finder-input-wrap">
-      <span class="artist-finder-icon" aria-hidden="true">⌕</span>
-      <input id="artistFinderInput" class="artist-finder-input" type="search"
-        placeholder="Поиск по нику или имени артиста..." autocomplete="off"
-        aria-controls="artistFinderResults" aria-expanded="false">
-    </div>
-    <div id="artistFinderResults" class="artist-finder-results" role="listbox"></div>
-  </section>
 
   <section class="hero hero-modern">
     <div class="hero-copy">
