@@ -54,9 +54,13 @@
   <section class="news-section" id="news">
     <div class="news-heading">
       <div><div class="eyebrow">ЧТО НОВОГО?</div><h2>Новости</h2><div class="news-version">musiCCore · v. 0.1.0</div></div>
-      <span class="news-live"><i></i> ОБНОВЛЕНИЯ ПЛАТФОРМЫ</span>
+      <button class="news-toggle" id="newsToggle" type="button" aria-expanded="false" aria-controls="homeNews">
+        <span class="news-toggle-label">Показать новости</span><span class="news-toggle-icon" aria-hidden="true">⌄</span>
+      </button>
     </div>
-    <div class="news-list" id="homeNews"><div class="news-empty">Загружаем новости...</div></div>
+    <div class="news-viewport" id="newsViewport" hidden>
+      <div class="news-list" id="homeNews"><div class="news-empty">Загружаем новости...</div></div>
+    </div>
   </section>
 
   <section class="section-block" id="how">
@@ -83,9 +87,18 @@
       const response = await fetch('/api/news', { cache: 'no-store' });
       if (!response.ok) throw new Error('Не удалось загрузить новости');
       const news = await response.json();
-      if (!Array.isArray(news) || !news.length) { root.innerHTML = '<div class="news-empty">Пока новостей нет. Скоро здесь появятся обновления musiCCore.</div>'; return; }
-      root.innerHTML = news.map(item => `<article class="news-item"><div class="news-item-meta"><span>${esc(new Date(item.created).toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'}))}</span><span class="news-dot">✳</span></div><div class="news-item-content"><h3>${esc(item.title)}</h3><p>${esc(item.body).replace(/\n/g, '<br>')}</p></div></article>`).join('');
+      if (!Array.isArray(news) || !news.length) { root.innerHTML = '<div class="news-empty">Пока новостей нет. Скоро здесь появятся обновления musiCCore.</div>'; }
+      else { root.innerHTML = news.map(item => `<article class="news-item"><div class="news-item-meta"><span>${esc(new Date(item.created).toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'}))}</span><span class="news-dot">✳</span></div><div class="news-item-content"><h3>${esc(item.title)}</h3><p>${esc(item.body).replace(/\n/g, '<br>')}</p></div></article>`).join(''); }
     } catch (error) { root.innerHTML = '<div class="news-empty">Не удалось загрузить новости. Попробуй обновить страницу.</div>'; }
+    const toggle = document.getElementById('newsToggle');
+    const viewport = document.getElementById('newsViewport');
+    toggle.addEventListener('click', () => {
+      const isOpen = toggle.getAttribute('aria-expanded') === 'true';
+      toggle.setAttribute('aria-expanded', String(!isOpen));
+      viewport.hidden = isOpen;
+      toggle.querySelector('.news-toggle-label').textContent = isOpen ? 'Показать новости' : 'Свернуть новости';
+      toggle.querySelector('.news-toggle-icon').textContent = isOpen ? '⌄' : '⌃';
+    });
   })();
   </script>
 </main>

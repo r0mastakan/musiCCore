@@ -614,3 +614,26 @@ body[data-theme] .manifesto-mark{background:#000!important}
 .admin-news-item{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:18px 20px;margin-bottom:10px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .admin-news-copy{min-width:0}.admin-news-copy h3{margin:4px 0 7px}.admin-news-copy p{margin:0;color:var(--mute);white-space:normal;overflow-wrap:anywhere}.admin-news-date{font-size:12px;color:var(--mute)}.danger-button{color:#ff8797!important;border-color:rgba(255,100,125,.3)!important;flex:none}
 @media(max-width:640px){.news-section{padding:54px 0 18px}.news-heading{align-items:flex-start;flex-direction:column;gap:8px}.news-item{grid-template-columns:1fr;gap:8px;padding:17px}.admin-news-item{flex-direction:column}.admin-news-item button{align-self:flex-start}}
+
+/* Compact, collapsible home-page news */
+.news-section{padding:42px 0 22px}
+.news-heading{align-items:center;margin-bottom:14px}
+.news-heading h2{font-size:clamp(28px,4vw,38px);letter-spacing:-1.4px}
+.news-toggle{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:42px;padding:0 17px;border:1px solid rgba(182,162,255,.38);border-radius:12px;background:rgba(132,103,255,.12);color:inherit;font:inherit;font-size:12px;font-weight:800;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+.news-toggle:hover{background:rgba(132,103,255,.22);border-color:rgba(182,162,255,.7);transform:translateY(-1px)}
+.news-toggle-icon{font-size:18px;line-height:1;color:#b6a2ff}
+.news-viewport{max-height:250px;overflow-y:auto;overscroll-behavior:contain;padding:2px 7px 8px 0;scrollbar-width:thin;scrollbar-color:rgba(182,162,255,.55) rgba(255,255,255,.06)}
+.news-viewport[hidden]{display:none}
+.news-viewport::-webkit-scrollbar{width:7px}
+.news-viewport::-webkit-scrollbar-track{background:rgba(255,255,255,.05);border-radius:20px}
+.news-viewport::-webkit-scrollbar-thumb{background:rgba(182,162,255,.5);border-radius:20px}
+.news-viewport .news-list{gap:9px}
+.news-viewport .news-item{padding:15px 18px;gap:16px}
+@media(max-width:640px){
+ .news-section{padding:34px 0 16px}
+ .news-heading{align-items:flex-start;flex-direction:row;gap:12px}
+ .news-heading h2{font-size:30px}
+ .news-toggle{min-height:38px;padding:0 11px;gap:7px;font-size:11px;white-space:nowrap;margin-top:18px}
+ .news-viewport{max-height:220px}
+ .news-viewport .news-item{padding:14px}
+}
