@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Вход — musiCCore</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js" defer></script>
+</head>
+<body class="t-cab">
+<main style="min-height:100vh;display:grid;place-items:center;padding:24px">
+  <div class="card" style="max-width:460px;width:100%;text-align:center">
+    <div class="eyebrow">MUSICCORE</div>
+    <h1>Открываем твой кабинет…</h1>
+    <p class="mute" id="entryStatus">Проверяем, в какой аккаунт выполнен вход.</p>
+    <a class="main" id="manualLink" href="/cabinet" style="display:inline-block;margin-top:12px">Продолжить в кабинет</a>
+  </div>
+</main>
+<script>
+(async () => {
+  const status = document.getElementById('entryStatus');
+  const link = document.getElementById('manualLink');
+  try {
+    const response = await fetch('/api/me', { cache: 'no-store', credentials: 'same-origin' });
+    if (!response.ok) {
+      location.replace('/cabinet');
+      return;
+    }
+    const me = await response.json();
+    if (me.role === 'admin') {
+      status.textContent = 'Обнаружен аккаунт администратора. Открываем панель управления.';
+      link.href = '/admin';
+      location.replace('/admin');
+    } else {
+      status.textContent = 'Открываем личный кабинет артиста.';
+      location.replace('/cabinet');
+    }
+  } catch (error) {
+    status.textContent = 'Не удалось проверить вход. Можно продолжить вручную.';
+  }
+})();
+</script>
+</body>
+</html>

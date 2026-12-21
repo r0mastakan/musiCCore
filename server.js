@@ -84,6 +84,7 @@ app.get('/demo', page('demo.html'));
 app.get('/cabinet', page('cabinet.html'));
 app.get('/profile/:id', page('profile.html'));
 app.get('/settings', page('settings.html'));
+app.get('/enter', page('enter.html'));
 
 const userOf = req => req.session.uid ? data.users.find(x => x.id === req.session.uid) : null;
 const userAuth = (req, res, next) => { const u = userOf(req); if (!u) return res.status(401).json({ error: 'auth' }); req.user = u; next(); };
@@ -220,7 +221,13 @@ app.post('/api/register', (req, res) => {
   req.session.uid = u.id;
   res.json(pub(u));
 });
-app.post('/api/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
+app.post('/api/logout', (req, res) => {
+  req.session.destroy(() => {
+    res.clearCookie('connect.sid', { path: '/' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true });
+  });
+});
 app.get('/api/me', userAuth, (req, res) => res.json(pub(req.user)));
 const THEMES = new Set(['default', 'mono', 'ember', 'purple', 'forest', 'ocean', 'rose']);
 app.put('/api/theme', userAuth, (req, res) => {
