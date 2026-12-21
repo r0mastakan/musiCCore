@@ -142,7 +142,7 @@ const api = async (url,opt={})=>{
 
 function showAuth(){ $('auth').style.display='block'; $('cab').style.display='none'; }
 function enter(me){
-  if(me.role==='admin'){ location.href='/admin'; return; }
+  // Администратор тоже может пользоваться обычным личным кабинетом.
   $('auth').style.display='none'; $('cab').style.display='block';
   window.currentMe=me;
   $('hi').textContent=me.artistName||me.nick;
