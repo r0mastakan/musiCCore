@@ -136,7 +136,7 @@
       <div>
         <div class="card" style="display:flex;align-items:center;gap:16px;min-width:0">
           <img id="adminArtistAvatar" src="/default-cover.svg" alt="" style="width:92px;height:92px;object-fit:cover;border-radius:50%">
-          <div style="min-width:0"><h2 id="adminArtistName" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px"></h2><div class="mute" id="adminArtistHandle"></div><div class="hint" id="adminArtistStats" style="margin-top:8px"></div></div>
+          <div style="min-width:0"><h2 id="adminArtistName" style="margin:0 0 6px"></h2><div class="mute" id="adminArtistHandle"></div><div class="hint" id="adminArtistStats" style="margin-top:8px"></div></div>
         </div>
         <div class="card" style="margin-top:14px"><h2>О себе</h2><p id="adminArtistAbout" style="white-space:pre-wrap"></p></div>
       </div>
@@ -300,7 +300,7 @@ $('adminArtistSearchInput').addEventListener('input', () => {
       box.innerHTML = users.length ? users.map(user => `
         <button class="card admin-artist-result" type="button" data-artist-id="${Number(user.id)}" style="display:flex;align-items:center;gap:12px;padding:12px;text-align:left;width:100%;color:inherit;cursor:pointer">
           <img src="${esc(user.avatarUrl || '/default-cover.svg')}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:50%">
-          <span><b>${esc(user.artistName || user.nick)}</b><small style="display:block;color:var(--mute)">@${esc(user.nick)}</small></span>
+          <span><b>${esc(user.artistName || user.nick)}${user.role === 'admin' ? ' <span style=\"color:#2696ff;font-size:11px;font-weight:700\">АДМИН</span>' : ''}</b><small style="display:block;color:var(--mute)">@${esc(user.nick)}</small></span>
         </button>`).join('') : '<div class="empty">Ничего не найдено.</div>';
     } catch {
       if (requestId === adminArtistSearchRequest) {
@@ -322,9 +322,9 @@ async function loadAdminArtist(id){
   try{
     const p=await api('/api/admin/users/'+encodeURIComponent(currentAdminArtistId));
     $('adminArtistAvatar').src=p.avatarUrl||'/default-cover.svg';
-    const adminHasBlueCheck=(p.badges||[]).some(b=>b.type==='blue_check');
-    $('adminArtistName').innerHTML=esc(p.artistName||p.nick)+(adminHasBlueCheck?' <span title="Подтверждённый артист musiCCore" aria-label="Подтверждённый артист" style="display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:#2696ff;color:#fff;font-size:13px;font-weight:900;line-height:1;vertical-align:middle">✓</span>':'');
-    $('adminArtistHandle').textContent='@'+p.nick;
+    $('adminArtistName').textContent=p.artistName||p.nick;
+    $('adminArtistHandle').textContent='@'+p.nick+(p.role==='admin'?' · Администратор':'');
+    $('adminBadgeManager').style.display=p.role==='admin'?'none':'';
     $('adminArtistStats').textContent=(p.tracksCount||0)+' треков';
     $('adminArtistAbout').textContent=p.about||'Артист пока ничего не рассказал о себе.';
     renderAdminBadges(p.badges||[]);

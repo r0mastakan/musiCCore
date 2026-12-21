@@ -116,11 +116,14 @@ app.get('/api/users/search', (req, res) => {
   const q = lc(req.query.q);
   if (q.length < 2) return res.json([]);
   const results = data.users
-    .filter(u => (u.role || 'artist') !== 'admin')
     .filter(u => lc(u.nick).includes(q) || lc(u.artistName).includes(q))
+    .sort((a, b) => {
+      const score = u => lc(u.nick) === q || lc(u.artistName) === q ? 0 : (lc(u.nick).startsWith(q) || lc(u.artistName).startsWith(q) ? 1 : 2);
+      return score(a) - score(b);
+    })
     .slice(0, 20)
     .map(u => ({
-      id: u.id, nick: u.nick, artistName: u.artistName || '',
+      id: u.id, nick: u.nick, artistName: u.artistName || '', role: u.role || 'artist',
       avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : ''
     }));
   res.set('Cache-Control', 'no-store');
@@ -302,11 +305,11 @@ app.get('/api/public-profile/:id', (req, res) => {
 
 // Администратор управляет официальными бейджами артистов.
 app.get('/api/admin/users/:id', adminAuth, (req, res) => {
-  const u = data.users.find(x => x.id === Number(req.params.id) && (x.role || 'artist') !== 'admin');
-  if (!u) return res.status(404).json({ error: 'Артист не найден' });
+  const u = data.users.find(x => x.id === Number(req.params.id));
+  if (!u) return res.status(404).json({ error: 'Пользователь не найден' });
   const tracksCount = data.tracks.filter(t => t.userId === u.id).length;
   res.set('Cache-Control', 'no-store');
-  res.json({ id:u.id, nick:u.nick, artistName:u.artistName||'', about:u.about||'', avatarUrl:u.avatar?`/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}`:'', tracksCount, badges:Array.isArray(u.badges)?u.badges:[] });
+  res.json({ id:u.id, nick:u.nick, artistName:u.artistName||'', about:u.about||'', role:u.role||'artist', avatarUrl:u.avatar?`/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}`:'', tracksCount, badges:Array.isArray(u.badges)?u.badges:[] });
 });
 app.post('/api/admin/users/:id/badges', adminAuth, (req, res) => {
   const u = data.users.find(x => x.id === Number(req.params.id) && (x.role || 'artist') !== 'admin');
