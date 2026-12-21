@@ -8,8 +8,9 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/theme.js" defer></script>
 </head>
-<body class="t-admin">
-<header>
+<body class="t-cab">
+<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+<header style="display:none">
   <a class="admin-brand" href="/" aria-label="musiCCore — главная"><img class="brand-logo" src="/brand-logo.webp" alt=""><span>musiCCore<small>ПАНЕЛЬ АДМИНИСТРАТОРА</small></span></a>
   <a href="/settings" class="ghost" style="text-decoration:none;padding:6px 14px">⚙️ Настройки</a>
   <a href="/" class="ghost" style="text-decoration:none;padding:6px 14px">← На главную</a>
@@ -17,6 +18,16 @@
   <div id="who" style="display:none"><b id="nick"></b><span class="badge" title="Подтверждённый аккаунт">✓</span>
     <button class="ghost" id="out" style="margin-left:12px">Выйти</button></div>
 </header>
+<div class="layout">
+<aside class="side">
+  <a class="brand brand-lockup" href="/" aria-label="musiCCore — главная"><img class="brand-logo" src="/brand-logo.webp" alt=""><span class="brand-copy">musiCCore<small>by рома стакан</small></span></a>
+  <nav>
+    <button class="sbtn active" type="button" data-admin-tab="cab">🎤 Оценка демок</button>
+    <button class="sbtn" type="button" data-admin-tab="news">📰 Новости</button>
+    <a class="sbtn" href="/cabinet">👤 Личный кабинет</a>
+    <a class="sbtn" href="/settings">⚙️ Настройки</a>
+  </nav>
+</aside>
 <main>
   <!-- вход -->
   <div class="card" id="login" style="max-width:420px;margin:40px auto;display:none">
@@ -94,7 +105,7 @@
       </div>
     </div>
   </div>
-</main>
+</main></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -198,6 +209,10 @@ function view(v){
   if(v==='news') loadAdminNews();
 }
 document.querySelectorAll('#nav .tab').forEach(b=>b.onclick=()=>view(b.dataset.v));
+document.querySelectorAll('[data-admin-tab]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-admin-tab]').forEach(x=>x.classList.toggle('active',x===b));
+  view(b.dataset.adminTab);
+});
 const say = (id,text,ok)=>{ const m=$(id); m.textContent=text; m.className='msg '+(ok?'ok':'err'); };
 async function loadProf(){ const me=await api('/api/me'); $('an').value=me.nick; $('atg').value=me.telegram||''; ['amsg','wmsg'].forEach(i=>$(i).className='msg'); }
 $('as').onclick=async()=>{

@@ -300,7 +300,7 @@ app.get('/api/public-profile/:id', (req, res) => {
 // Подписка и отписка. Данные хранятся в data.json на Railway Volume.
 app.post('/api/users/:id/follow', userAuth, (req, res) => {
   const targetId = Number(req.params.id);
-  const target = data.users.find(u => u.id === targetId && (u.role || 'artist') !== 'admin');
+  const target = data.users.find(u => u.id === targetId);
   if (!target) return res.status(404).json({ error: 'Пользователь не найден' });
   if (targetId === req.user.id) return res.status(400).json({ error: 'Нельзя подписаться на себя' });
   if (!Array.isArray(data.follows)) data.follows = [];

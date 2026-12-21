@@ -637,3 +637,20 @@ body[data-theme] .manifesto-mark{background:#000!important}
  .news-viewport{max-height:220px}
  .news-viewport .news-item{padding:14px}
 }
+
+
+/* Единая оболочка кабинетов артиста и администратора */
+body.t-cab .layout{min-height:100vh}
+body.t-cab .side{position:fixed;left:0;top:0;bottom:0;width:224px;z-index:5;display:flex;flex-direction:column;padding:22px 14px}
+body.t-cab .side nav{display:flex;flex-direction:column;gap:9px;margin-top:22px}
+body.t-cab .side .sbtn{width:100%;text-align:left;padding:13px 14px;cursor:pointer;text-decoration:none}
+body.t-cab .layout>main{margin-left:224px;max-width:1120px;padding:28px 34px;min-height:100vh}
+body.t-cab .side .foot{margin-top:auto}
+body.t-cab #artistSearchPanel{max-width:760px}
+.artist-search-result:hover{border-color:rgba(155,123,255,.55)!important;background:rgba(155,123,255,.09)!important}
+body.t-cab header{display:none}
+@media(max-width:760px){
+ body.t-cab .side{position:relative;width:100%;height:auto;bottom:auto;padding:12px}
+ body.t-cab .side nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+ body.t-cab .layout>main{margin-left:0;padding:20px 14px}
+}

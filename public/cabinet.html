@@ -6,7 +6,34 @@
 <link rel="icon" type="image/webp" href="/brand-logo.webp">
 <title>Личный кабинет — musiCCore</title>
 <link rel="stylesheet" href="/style.css">
-<script src="/theme.js" defer></script>
+<script src="/theme.js" defer>
+// Поиск артистов доступен только после входа и находится в боковом меню.
+let artistSearchTimer = null;
+$('openArtistSearch').onclick = () => {
+  const panel = $('artistSearchPanel');
+  const opening = panel.style.display === 'none';
+  panel.style.display = opening ? 'block' : 'none';
+  if (opening) $('artistSearchInput').focus();
+};
+$('artistSearchInput').addEventListener('input', () => {
+  clearTimeout(artistSearchTimer);
+  const q = $('artistSearchInput').value.trim();
+  const box = $('artistSearchResults');
+  if (q.length < 2) { box.innerHTML = '<div class="empty">Введи минимум 2 символа.</div>'; return; }
+  box.innerHTML = '<div class="empty">Ищем артистов…</div>';
+  artistSearchTimer = setTimeout(async () => {
+    try {
+      const results = await api('/api/users/search?q=' + encodeURIComponent(q));
+      box.innerHTML = results.length ? results.map(u => `
+        <a class="card artist-search-result" href="/profile/${u.id}" style="display:flex;align-items:center;gap:12px;padding:12px;text-decoration:none;color:inherit">
+          <img src="${esc(u.avatarUrl || '/default-cover.svg')}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:50%">
+          <span><b>${esc(u.artistName || u.nick)}</b><small style="display:block;color:var(--mute)">@${esc(u.nick)}</small></span>
+        </a>`).join('') : '<div class="empty">Ничего не найдено.</div>';
+    } catch (e) { box.innerHTML = '<div class="empty">Не удалось выполнить поиск.</div>'; }
+  }, 220);
+});
+
+</script>
 </head>
 <body class="t-cab">
 <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
@@ -48,6 +75,12 @@
       <h1 style="margin:0">Привет, <span id="hi"></span></h1>
       <button class="ghost" id="out">Выйти</button>
     </div>
+    <section id="artistSearchPanel" class="card" style="display:none;margin-bottom:18px">
+      <h2>Поиск артистов</h2>
+      <label for="artistSearchInput">Найти по нику или имени артиста</label>
+      <input id="artistSearchInput" type="text" placeholder="Начни вводить ник или имя..." autocomplete="off">
+      <div id="artistSearchResults" style="display:grid;gap:10px;margin-top:14px"></div>
+    </section>
     <div class="subtabs"><button class="tab active" data-v="tracks">Мои треки</button><button class="tab" data-v="prof">Профиль</button></div>
 
     <div id="vTracks">
@@ -186,6 +219,33 @@ $('pws').onclick=async()=>{
     ['pw0','pw1','pw2'].forEach(i=>$(i).value=''); say('wmsg','Пароль изменён',true); }
   catch(e){ say('wmsg',e.message); }
 };
+
+// Поиск артистов доступен только после входа и находится в боковом меню.
+let artistSearchTimer = null;
+$('openArtistSearch').onclick = () => {
+  const panel = $('artistSearchPanel');
+  const opening = panel.style.display === 'none';
+  panel.style.display = opening ? 'block' : 'none';
+  if (opening) $('artistSearchInput').focus();
+};
+$('artistSearchInput').addEventListener('input', () => {
+  clearTimeout(artistSearchTimer);
+  const q = $('artistSearchInput').value.trim();
+  const box = $('artistSearchResults');
+  if (q.length < 2) { box.innerHTML = '<div class="empty">Введи минимум 2 символа.</div>'; return; }
+  box.innerHTML = '<div class="empty">Ищем артистов…</div>';
+  artistSearchTimer = setTimeout(async () => {
+    try {
+      const results = await api('/api/users/search?q=' + encodeURIComponent(q));
+      box.innerHTML = results.length ? results.map(u => `
+        <a class="card artist-search-result" href="/profile/${u.id}" style="display:flex;align-items:center;gap:12px;padding:12px;text-decoration:none;color:inherit">
+          <img src="${esc(u.avatarUrl || '/default-cover.svg')}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:50%">
+          <span><b>${esc(u.artistName || u.nick)}</b><small style="display:block;color:var(--mute)">@${esc(u.nick)}</small></span>
+        </a>`).join('') : '<div class="empty">Ничего не найдено.</div>';
+    } catch (e) { box.innerHTML = '<div class="empty">Не удалось выполнить поиск.</div>'; }
+  }, 220);
+});
+
 </script>
 </body>
 </html>

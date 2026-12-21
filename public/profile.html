@@ -31,7 +31,11 @@
         </div>
       </div>
       <p id="publicAbout" class="public-about"></p>
-      <a class="main" href="/cabinet">Открыть личный кабинет</a>
+      <div id="profileActions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+        <a id="ownCabinetLink" class="main" href="/cabinet" style="display:none">Открыть личный кабинет</a>
+        <button id="followButton" class="main" type="button" style="display:none">Подписаться</button>
+      </div>
+      <div class="public-stats" style="margin-top:12px"><span><b id="followersCount">0</b> подписчиков</span><span><b id="followingCount">0</b> подписок</span></div>
     </div>
     <section class="public-tracks-section">
       <div class="public-section-title"><div><div class="eyebrow">ТВОРЧЕСТВО</div><h2>Треки артиста</h2></div></div>
@@ -54,7 +58,27 @@ async function init(){
   $('publicHandle').textContent='@'+p.nick;
   $('trackCount').textContent=p.tracksCount;
   $('publicAbout').textContent=p.about||'Автор пока ничего не рассказал о себе.';
-  $('publicTracks').innerHTML=p.tracks.length?p.tracks.map(t=>`<article class="public-track"><img src="${esc(t.coverUrl)}" alt=""><div><b>${esc(t.title)}</b><small>${esc(t.artist)} · ${new Date(t.created).toLocaleDateString('ru-RU')}</small>${t.rated&&t.total!==null?`<span class="public-rating">Оценка ${Number(t.total).toFixed(1)}/10</span>`:'<span class="pill">На рассмотрении</span>'}</div></article>`).join(''):'<div class="empty card">У этого артиста пока нет загруженных треков.</div>';
+  $('followersCount').textContent=p.followersCount||0;
+  $('followingCount').textContent=p.followingCount||0;
+  if(p.isOwnProfile){ $('ownCabinetLink').style.display='inline-flex'; }
+  else {
+    $('followButton').style.display='inline-flex';
+    $('followButton').textContent=p.isFollowing?'Отписаться':'Подписаться';
+    $('followButton').onclick=async()=>{
+      const b=$('followButton'); b.disabled=true;
+      try{
+        const r=await fetch('/api/users/'+encodeURIComponent(p.id)+'/follow',{method:p.isFollowing?'DELETE':'POST'});
+        const j=await r.json().catch(()=>({}));
+        if(!r.ok) throw new Error(j.error||'Не удалось изменить подписку');
+        p.isFollowing=j.following;
+        p.followersCount=j.followersCount;
+        $('followersCount').textContent=p.followersCount;
+        b.textContent=p.isFollowing?'Отписаться':'Подписаться';
+      }catch(e){alert(e.message);}
+      finally{b.disabled=false;}
+    };
+  }
+  $('publicTracks').innerHTML=p.tracks.length?p.tracks.map(t=>`<article class="public-track"><img src="${esc(t.coverUrl)}" alt=""><div><b>${esc(t.title)}</b><small>${esc(t.artist)} · ${new Date(t.created).toLocaleDateString('ru-RU')}</small><audio controls preload="none" src="${esc(t.audioUrl)}" style="display:block;width:min(100%,420px);margin-top:8px"></audio>${t.rated&&t.total!==null?`<span class="public-rating">Оценка ${Number(t.total).toFixed(1)}/10</span>`:'<span class="pill">На рассмотрении</span>'}</div></article>`).join(''):'<div class="empty card">У этого артиста пока нет загруженных треков.</div>';
   document.title=(p.artistName||p.nick)+' — musiCCore';
  }catch(e){$('profileLoading').textContent=e.message;}
 }
