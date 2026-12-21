@@ -654,3 +654,24 @@ body.t-cab header{display:none}
  body.t-cab .side nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
  body.t-cab .layout>main{margin-left:0;padding:20px 14px}
 }
+
+
+/* Исправление боковой навигации и отображения версии сайта */
+body.t-cab .side nav{flex-direction:column;align-items:stretch}
+body.t-cab .side nav .sbtn{display:flex;width:100%;justify-content:flex-start}
+body.t-cab .side .foot{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+body.t-cab .side .foot .sidebar-version{
+  display:block;
+  margin-top:2px;
+  color:#f2f5ff;
+  font-size:15px;
+  line-height:1.35;
+  font-weight:900;
+  letter-spacing:.35px;
+  text-shadow:0 1px 12px rgba(105,190,255,.28);
+}
+@media(max-width:760px){
+  body.t-cab .side nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.t-cab .side nav .sbtn{width:100%;min-width:0}
+  body.t-cab .side .foot{display:flex}
+}
