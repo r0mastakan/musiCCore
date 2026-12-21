@@ -80,8 +80,13 @@
         <div class="profile-form-footer"><span class="hint">Описание — до 500 символов. Фото — JPG, PNG или WEBP до 5 МБ.</span><button class="main" id="ps">Сохранить изменения</button></div>
         <div class="msg" id="pmsg"></div>
       </div>
+      <div class="card" style="margin-top:16px">
+        <h2>Мои бейджи</h2>
+        <p class="hint">Здесь появляются отметки, которые выдал администратор. Можно скрывать их в публичном профиле, не теряя сам бейдж.</p>
+        <div id="myBadges" style="display:grid;gap:10px"><div class="empty">Загружаем бейджи…</div></div>
+        <div class="msg" id="badgesMsg"></div>
+      </div>
       <div class="two" style="margin-top:20px">
-        <div class="card">
         <div class="card">
           <h2>Сменить пароль</h2>
           <label>Текущий пароль</label><input type="password" id="pw0" autocomplete="current-password">
@@ -117,7 +122,20 @@ function enter(me){
   $('pn').value=me.nick; $('pa').value=me.artistName; $('pc').value=me.contact; $('pab').value=me.about;
   $('avatarPreview').src=me.avatarUrl||'/default-cover.svg';
   $('publicProfileLink').href='/profile/'+me.id;
-  view('tracks'); loadTracks();
+  view('tracks'); loadTracks(); loadMyBadges();
+}
+async function loadMyBadges(){
+  try{
+    const data=await api('/api/profile/badges');
+    const box=$('myBadges');
+    if(!data.badges.length){box.innerHTML='<div class="empty">Администратор пока не выдал тебе бейджи.</div>';return;}
+    box.innerHTML=data.badges.map(b=>`<label style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line,#333);border-radius:12px"><input type="checkbox" data-badge-visible="${esc(b.type)}" ${b.visible?'checked':''} style="width:auto;margin:0"><span style="color:#2696ff;font-size:20px">●✓</span><span><b>Синяя галочка</b><small class="hint" style="display:block">${b.visible?'Отображается в профиле':'Скрыта в профиле'}</small></span></label>`).join('');
+    box.querySelectorAll('[data-badge-visible]').forEach(input=>input.addEventListener('change',async()=>{
+      const visible=[...box.querySelectorAll('[data-badge-visible]:checked')].map(x=>x.dataset.badgeVisible);
+      try{await api('/api/profile/badges',{method:'PUT',body:{visible}});input.parentElement.querySelector('small').textContent=input.checked?'Отображается в профиле':'Скрыта в профиле';$('badgesMsg').textContent='Настройки отображения сохранены.';$('badgesMsg').className='msg ok';}
+      catch(e){input.checked=!input.checked;$('badgesMsg').textContent=e.message;$('badgesMsg').className='msg err';}
+    }));
+  }catch(e){$('myBadges').innerHTML='<div class="empty">Не удалось загрузить бейджи.</div>';}
 }
 api('/api/me').then(enter).catch(showAuth);
 

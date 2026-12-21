@@ -84,7 +84,6 @@ app.get('/demo', page('demo.html'));
 app.get('/cabinet', page('cabinet.html'));
 app.get('/profile/:id', page('profile.html'));
 app.get('/settings', page('settings.html'));
-app.get('/enter', page('enter.html'));
 
 const userOf = req => req.session.uid ? data.users.find(x => x.id === req.session.uid) : null;
 const userAuth = (req, res, next) => { const u = userOf(req); if (!u) return res.status(401).json({ error: 'auth' }); req.user = u; next(); };
@@ -93,6 +92,8 @@ const pub = u => ({
   id: u.id, nick: u.nick, verified: !!u.verified, role: u.role || 'artist',
   artistName: u.artistName || '', about: u.about || '', contact: u.contact || '', theme: u.theme || 'default',
   avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
+  badges: Array.isArray(u.badges) ? u.badges : [],
+  visibleBadges: Array.isArray(u.visibleBadges) ? u.visibleBadges : (Array.isArray(u.badges) ? u.badges.map(b => b.type) : []),
   ...(u.role === 'admin' ? { telegram: tg() } : {})
 });
 const nickError = n => (n.length < 3 || n.length > 30) ? 'Ник: от 3 до 30 символов' : /[<>]/.test(n) ? 'В нике нельзя использовать < и >' : null;
@@ -221,13 +222,7 @@ app.post('/api/register', (req, res) => {
   req.session.uid = u.id;
   res.json(pub(u));
 });
-app.post('/api/logout', (req, res) => {
-  req.session.destroy(() => {
-    res.clearCookie('connect.sid', { path: '/' });
-    res.set('Cache-Control', 'no-store');
-    res.json({ ok: true });
-  });
-});
+app.post('/api/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
 app.get('/api/me', userAuth, (req, res) => res.json(pub(req.user)));
 const THEMES = new Set(['default', 'mono', 'ember', 'purple', 'forest', 'ocean', 'rose']);
 app.put('/api/theme', userAuth, (req, res) => {
@@ -297,11 +292,52 @@ app.get('/api/public-profile/:id', (req, res) => {
   res.json({
     id: u.id, nick: u.nick, artistName: u.artistName || '', about: u.about || '',
     role: u.role || 'artist', verified: !!u.verified,
+    badges: (Array.isArray(u.badges) ? u.badges : []).filter(b => (Array.isArray(u.visibleBadges) ? u.visibleBadges : (Array.isArray(u.badges) ? u.badges.map(x => x.type) : [])).includes(b.type)),
     avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
     tracksCount: tracks.length, tracks, followersCount: followers, followingCount: following,
     isFollowing: !!viewerId && data.follows.some(f => f.followerId === viewerId && f.followingId === u.id),
     isOwnProfile: !!viewerId && viewerId === u.id
   });
+});
+
+// Администратор управляет официальными бейджами артистов.
+app.get('/api/admin/users/:id', adminAuth, (req, res) => {
+  const u = data.users.find(x => x.id === Number(req.params.id) && (x.role || 'artist') !== 'admin');
+  if (!u) return res.status(404).json({ error: 'Артист не найден' });
+  const tracksCount = data.tracks.filter(t => t.userId === u.id).length;
+  res.set('Cache-Control', 'no-store');
+  res.json({ id:u.id, nick:u.nick, artistName:u.artistName||'', about:u.about||'', avatarUrl:u.avatar?`/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}`:'', tracksCount, badges:Array.isArray(u.badges)?u.badges:[] });
+});
+app.post('/api/admin/users/:id/badges', adminAuth, (req, res) => {
+  const u = data.users.find(x => x.id === Number(req.params.id) && (x.role || 'artist') !== 'admin');
+  if (!u) return res.status(404).json({ error: 'Артист не найден' });
+  const type = String(req.body?.type || '');
+  if (type !== 'blue_check') return res.status(400).json({ error: 'Неизвестный бейдж' });
+  if (!Array.isArray(u.badges)) u.badges = [];
+  if (!u.badges.some(b => b.type === type)) u.badges.push({ type, grantedAt: Date.now(), grantedBy: req.user.id });
+  if (!Array.isArray(u.visibleBadges)) u.visibleBadges = [];
+  if (!u.visibleBadges.includes(type)) u.visibleBadges.push(type);
+  save();
+  res.json({ badges:u.badges });
+});
+app.delete('/api/admin/users/:id/badges/:type', adminAuth, (req, res) => {
+  const u = data.users.find(x => x.id === Number(req.params.id) && (x.role || 'artist') !== 'admin');
+  if (!u) return res.status(404).json({ error: 'Артист не найден' });
+  u.badges = (Array.isArray(u.badges)?u.badges:[]).filter(b => b.type !== req.params.type);
+  u.visibleBadges = (Array.isArray(u.visibleBadges)?u.visibleBadges:[]).filter(x => x !== req.params.type);
+  save(); res.json({ badges:u.badges });
+});
+// Пользователь может управлять только отображением уже выданных ему бейджей.
+app.get('/api/profile/badges', userAuth, (req, res) => {
+  const u=req.user, badges=Array.isArray(u.badges)?u.badges:[];
+  const visible=Array.isArray(u.visibleBadges)?u.visibleBadges:badges.map(b=>b.type);
+  res.json({ badges:badges.map(b=>({ ...b, visible:visible.includes(b.type) })) });
+});
+app.put('/api/profile/badges', userAuth, (req, res) => {
+  const u=req.user, owned=Array.isArray(u.badges)?u.badges.map(b=>b.type):[];
+  const requested=Array.isArray(req.body?.visible)?req.body.visible.filter(x=>owned.includes(x)):[];
+  u.visibleBadges=[...new Set(requested)]; save();
+  res.json({ ok:true, visibleBadges:u.visibleBadges });
 });
 
 // Подписка и отписка. Данные хранятся в data.json на Railway Volume.
