@@ -20,7 +20,7 @@ fs.mkdirSync(UP, { recursive: true });
 
 // ---------- база данных (обычный файл data.json) ----------
 const DB_FILE = path.join(DATA_DIR, 'data.json');
-let data = { users: [], tracks: [], news: [], follows: [], accepting: true, nextId: 1, telegram: '' };
+let data = { users: [], tracks: [], news: [], follows: [], accepting: true, nextId: 1, telegram: '', siteVersion: '0.1.0' };
 
 if (fs.existsSync(DB_FILE)) {
   try {
@@ -36,7 +36,7 @@ if (fs.existsSync(DB_FILE)) {
       throw new Error('Invalid database structure');
     }
 
-    data = { ...data, ...savedData, news: Array.isArray(savedData.news) ? savedData.news : [], follows: Array.isArray(savedData.follows) ? savedData.follows : [] };
+    data = { ...data, ...savedData, news: Array.isArray(savedData.news) ? savedData.news : [], follows: Array.isArray(savedData.follows) ? savedData.follows : [], siteVersion: String(savedData.siteVersion || '0.1.0') };
   } catch (error) {
     console.error('CRITICAL: Cannot read database:', error.message);
     throw new Error('Database loading failed. Server startup aborted to protect user data.');
@@ -99,7 +99,9 @@ const pub = u => ({
 const nickError = n => (n.length < 3 || n.length > 30) ? 'Ник: от 3 до 30 символов' : /[<>]/.test(n) ? 'В нике нельзя использовать < и >' : null;
 
 // ---------- публичное ----------
-app.get('/api/status', (_, res) => res.json({ accepting: isAccepting(), telegram: tg() }));
+app.get('/api/status', (_, res) => res.json({ accepting: isAccepting(), telegram: tg(), version: data.siteVersion || '0.1.0' }));
+app.get('/api/version', (_, res) => { res.set('Cache-Control','no-store'); res.json({ version: data.siteVersion || '0.1.0' }); });
+app.put('/api/admin/version', adminAuth, (req,res) => { const version=String(req.body?.version||'').trim().replace(/^v\.\s*/i,''); if(!/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) return res.status(400).json({error:'Введи версию в формате 0.1.0'}); data.siteVersion=version; save(); res.json({version}); });
 
 // Публичные новости главной страницы. Возвращаем только опубликованные записи.
 app.get('/api/news', (_, res) => {
@@ -124,7 +126,8 @@ app.get('/api/users/search', (req, res) => {
     .slice(0, 20)
     .map(u => ({
       id: u.id, nick: u.nick, artistName: u.artistName || '', role: u.role || 'artist',
-      avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : ''
+      avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
+      hasBlueCheck: (Array.isArray(u.badges)?u.badges:[]).some(b=>b.type==='blue_check') && (Array.isArray(u.visibleBadges)?u.visibleBadges:(Array.isArray(u.badges)?u.badges.map(b=>b.type):[])).includes('blue_check')
     }));
   res.set('Cache-Control', 'no-store');
   res.json(results);
@@ -299,6 +302,7 @@ app.get('/api/public-profile/:id', (req, res) => {
     avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
     tracksCount: tracks.length, tracks, followersCount: followers, followingCount: following,
     isFollowing: !!viewerId && data.follows.some(f => f.followerId === viewerId && f.followingId === u.id),
+    viewerLoggedIn: !!viewerId,
     isOwnProfile: !!viewerId && viewerId === u.id
   });
 });
@@ -309,7 +313,7 @@ app.get('/api/admin/users/:id', adminAuth, (req, res) => {
   if (!u) return res.status(404).json({ error: 'Пользователь не найден' });
   const tracksCount = data.tracks.filter(t => t.userId === u.id).length;
   res.set('Cache-Control', 'no-store');
-  res.json({ id:u.id, nick:u.nick, artistName:u.artistName||'', about:u.about||'', role:u.role||'artist', canManageBadges:(u.role||'artist')!=='admin' || u.id===req.user.id, avatarUrl:u.avatar?`/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}`:'', tracksCount, badges:Array.isArray(u.badges)?u.badges:[] });
+  res.json({ id:u.id, nick:u.nick, artistName:u.artistName||'', about:u.about||'', role:u.role||'artist', canManageBadges:(u.role||'artist')!=='admin' || u.id===req.user.id, avatarUrl:u.avatar?`/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}`:'', tracksCount, followersCount:(data.follows||[]).filter(f=>f.followingId===u.id).length, followingCount:(data.follows||[]).filter(f=>f.followerId===u.id).length, badges:Array.isArray(u.badges)?u.badges:[] });
 });
 app.post('/api/admin/users/:id/badges', adminAuth, (req, res) => {
   const u = data.users.find(x => x.id === Number(req.params.id) && ((x.role || 'artist') !== 'admin' || x.id === req.user.id));

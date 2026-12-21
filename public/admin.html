@@ -28,6 +28,7 @@
     <button class="sbtn" type="button" data-admin-tab="settings">⚙️ Настройки</button>
     <button class="sbtn" type="button" data-admin-tab="search">⌕ Найти артиста</button>
   </nav>
+  <div class="foot"><small class="sidebar-version" data-site-version>v. 0.1.0</small></div>
 </aside>
 <main>
   <!-- вход -->
@@ -150,8 +151,9 @@
       <div class="card" id="adminBadgeManager">
         <div class="eyebrow">УПРАВЛЕНИЕ ПРОФИЛЕМ</div><h2 style="margin-top:6px">Верификация и бейджи</h2>
         <p class="hint">Выдавай артисту официальные отметки сообщества. Пользователь сам решает, показывать ли их в профиле.</p>
+        <label for="adminBadgeType">Какую галочку выдать</label><select id="adminBadgeType"><option value="blue_check">Синяя галочка</option></select>
+        <button class="main" id="adminGrantBlueBadge" type="button" style="margin-top:10px">Выдать</button>
         <div id="adminBadgeList" style="margin:16px 0"><div class="empty">Загружаем бейджи…</div></div>
-        <button class="main" id="adminGrantBlueBadge" type="button">✓ Выдать синюю галочку</button>
         <div class="msg" id="adminBadgeMsg"></div>
       </div>
     </div>
@@ -172,7 +174,9 @@
       </div>
       <div class="theme-status" id="adminThemeStatus">Загружаем настройки…</div>
     </div>
+    <div class="card" style="max-width:620px;margin-top:16px"><h2>Версия сайта</h2><p class="hint">Номер версии отображается на главной и в боковом меню.</p><label for="siteVersionInput">Новая версия</label><input id="siteVersionInput" type="text" maxlength="40" placeholder="0.1.1"><div class="msg" id="siteVersionMsg"></div><button class="main" id="saveSiteVersion" type="button">Сохранить версию</button></div>
   </section>
+
 </main></div>
 
 <script>
@@ -307,7 +311,7 @@ $('adminArtistSearchInput').addEventListener('input', () => {
       box.innerHTML = users.length ? users.map(user => `
         <button class="card admin-artist-result" type="button" data-artist-id="${Number(user.id)}" style="display:flex;align-items:center;gap:12px;padding:12px;text-align:left;width:100%;color:inherit;cursor:pointer">
           <img src="${esc(user.avatarUrl || '/default-cover.svg')}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:50%">
-          <span><b>${esc(user.artistName || user.nick)}${user.role === 'admin' ? ' <span style=\"color:#2696ff;font-size:11px;font-weight:700\">АДМИН</span>' : ''}</b><small style="display:block;color:var(--mute)">@${esc(user.nick)}</small></span>
+          <span><b>${esc(user.artistName || user.nick)}${user.hasBlueCheck ? ' <span title="Подтверждённый артист" style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#2696ff;color:#fff;font-size:10px;font-weight:900">✓</span>' : ''}${user.role === 'admin' ? ' <span style=\"color:#2696ff;font-size:11px;font-weight:700\">АДМИН</span>' : ''}</b><small style="display:block;color:var(--mute)">@${esc(user.nick)}</small></span>
         </button>`).join('') : '<div class="empty">Ничего не найдено.</div>';
     } catch {
       if (requestId === adminArtistSearchRequest) {
@@ -332,24 +336,26 @@ async function loadAdminArtist(id){
     $('adminArtistName').textContent=p.artistName||p.nick;
     $('adminArtistHandle').textContent='@'+p.nick+(p.role==='admin'?' · Администратор':'');
     $('adminBadgeManager').style.display=p.canManageBadges?'':'none';
-    $('adminArtistStats').textContent=(p.tracksCount||0)+' треков';
+    $('adminArtistStats').textContent=(p.tracksCount||0)+' треков · '+(p.followersCount||0)+' подписчиков · '+(p.followingCount||0)+' подписки';
     $('adminArtistAbout').textContent=p.about||'Артист пока ничего не рассказал о себе.';
     renderAdminBadges(p.badges||[]);
-    $('adminGrantBlueBadge').textContent=(p.badges||[]).some(b=>b.type==='blue_check')?'✓ Синяя галочка уже выдана':'✓ Выдать синюю галочку';
-    $('adminGrantBlueBadge').disabled=(p.badges||[]).some(b=>b.type==='blue_check');
+    $('adminGrantBlueBadge').textContent='Выдать'; $('adminGrantBlueBadge').disabled=(p.badges||[]).some(b=>b.type==='blue_check');
   }catch(e){$('adminArtistName').textContent='Не удалось загрузить профиль';$('adminBadgeMsg').textContent=e.message;}
 }
 function renderAdminBadges(badges){
   const box=$('adminBadgeList');
-  box.innerHTML=badges.length?badges.map(b=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#333)"><span>${b.type==='blue_check'?'<span style="color:#2696ff;font-size:19px">●✓</span> Синяя галочка':'Бейдж'}</span><small class="hint">Выдан</small></div>`).join(''):'<div class="empty">Пока нет выданных бейджей.</div>';
+  box.innerHTML=badges.length?badges.map(b=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#333)"><span><span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#2696ff;color:#fff;font-size:11px;font-weight:900">✓</span> Синяя галочка</span><button class="ghost danger-button" type="button" data-remove-badge="${esc(b.type)}">Удалить</button></div>`).join(''):'<div class="empty">Пока нет выданных бейджей.</div>';
+  box.querySelectorAll('[data-remove-badge]').forEach(btn=>btn.onclick=async()=>{try{const r=await api('/api/admin/users/'+currentAdminArtistId+'/badges/'+encodeURIComponent(btn.dataset.removeBadge),{method:'DELETE'});renderAdminBadges(r.badges||[]);$('adminBadgeMsg').textContent='Бейдж удалён.';$('adminBadgeMsg').className='msg ok';}catch(e){$('adminBadgeMsg').textContent=e.message;$('adminBadgeMsg').className='msg err';}});
+  const has=(badges||[]).some(b=>b.type===$('adminBadgeType').value);
+  $('adminGrantBlueBadge').disabled=has;
 }
 $('adminArtistSearchResults').addEventListener('click',e=>{const b=e.target.closest('[data-artist-id]');if(b)loadAdminArtist(b.dataset.artistId);});
 $('adminProfileBack').onclick=()=>{view('search');document.querySelectorAll('[data-admin-tab]').forEach(x=>x.classList.toggle('active',x.dataset.adminTab==='search'));};
 $('adminGrantBlueBadge').onclick=async()=>{
   if(!currentAdminArtistId)return;
   const b=$('adminGrantBlueBadge');b.disabled=true;
-  try{const r=await api('/api/admin/users/'+currentAdminArtistId+'/badges',{method:'POST',body:{type:'blue_check'}});renderAdminBadges(r.badges||[]);b.textContent='✓ Синяя галочка уже выдана';$('adminBadgeMsg').textContent='Синяя галочка выдана.';$('adminBadgeMsg').className='msg ok';}
-  catch(e){$('adminBadgeMsg').textContent=e.message;b.disabled=false;}
+  try{const type=$('adminBadgeType').value;const r=await api('/api/admin/users/'+currentAdminArtistId+'/badges',{method:'POST',body:{type}});renderAdminBadges(r.badges||[]);$('adminBadgeMsg').textContent='Галочка выдана.';$('adminBadgeMsg').className='msg ok';}
+  catch(e){$('adminBadgeMsg').textContent=e.message;$('adminBadgeMsg').className='msg err';b.disabled=false;}
 };
 
 const say = (id,text,ok)=>{ const m=$(id); m.textContent=text; m.className='msg '+(ok?'ok':'err'); };
@@ -402,6 +408,10 @@ $('pws').onclick=async()=>{
   try{ await api('/api/password',{method:'POST',body:{current:$('pw0').value,next:$('pw1').value}}); ['pw0','pw1','pw2'].forEach(i=>$(i).value=''); say('wmsg','Пароль изменён',true); }
   catch(e){ say('wmsg',e.message); }
 };
+async function loadSiteVersion(){try{const r=await fetch('/api/version',{cache:'no-store'});const j=await r.json();$('siteVersionInput').value=j.version||'0.1.0';}catch{}}
+$('saveSiteVersion').onclick=async()=>{try{const r=await api('/api/admin/version',{method:'PUT',body:{version:$('siteVersionInput').value}});$('siteVersionInput').value=r.version;$('siteVersionMsg').textContent='Версия обновлена: v. '+r.version;$('siteVersionMsg').className='msg ok';document.querySelectorAll('[data-site-version]').forEach(x=>x.textContent='v. '+r.version);}catch(e){$('siteVersionMsg').textContent=e.message;$('siteVersionMsg').className='msg err';}};
+loadSiteVersion();
+
 async function loadAdminNews(){
   try {
     const news = await api('/api/admin/news');
