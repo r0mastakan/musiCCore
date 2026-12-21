@@ -502,97 +502,142 @@ app.post('/api/admin/accepting', adminAuth, (req, res) => {
   res.json({ accepting: isAccepting() });
 });
 
-// ---------- Приём заявок на обновление с тестового сервера ----------
-const UPDATE_ROLE = process.env.UPDATE_ROLE || '';
-const UPDATE_SHARED_SECRET = process.env.UPDATE_SHARED_SECRET || '';
-const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
-const UPDATE_OWNER = 'r0mastakan';
-const UPDATE_REPO = 'musiCCore';
-const updateInboxAttempts = new Map();
 
-async function getDevCommitSha() {
-  if (!GITHUB_TOKEN) throw new Error('GITHUB_TOKEN is not configured.');
-  const response = await fetch(
-    `https://api.github.com/repos/${UPDATE_OWNER}/${UPDATE_REPO}/commits/dev`,
-    {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
-        'X-GitHub-Api-Version': '2022-11-28'
-      },
-      signal: AbortSignal.timeout(10000)
+// ---------- публикация обновлений между dev и production ----------
+// dev: UPDATE_ROLE=dev, UPDATE_HUB_URL=https://production-domain/api/updates/inbox,
+//      UPDATE_SHARED_SECRET=<одинаковый длинный секрет на обоих сервисах>.
+// production: UPDATE_ROLE=production, UPDATE_SHARED_SECRET=..., GITHUB_TOKEN=...,
+//             GITHUB_REPO_OWNER=r0mastakan, GITHUB_REPO_NAME=musiCCore.
+const UPDATE_ROLE = process.env.UPDATE_ROLE === 'production' ? 'production' : 'dev';
+const UPDATE_SHARED_SECRET = String(process.env.UPDATE_SHARED_SECRET || '');
+const UPDATE_OWNER = String(process.env.GITHUB_REPO_OWNER || 'r0mastakan');
+const UPDATE_REPO = String(process.env.GITHUB_REPO_NAME || 'musiCCore');
+const UPDATE_API = 'https://api.github.com';
+const updateSecretMatches = supplied => {
+  const a = Buffer.from(UPDATE_SHARED_SECRET);
+  const b = Buffer.from(String(supplied || ''));
+  return !!UPDATE_SHARED_SECRET && a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+const githubRequest = async (endpoint, options = {}) => {
+  if (!process.env.GITHUB_TOKEN) throw new Error('На production не настроен GITHUB_TOKEN в Railway Variables.');
+  const response = await fetch(UPDATE_API + endpoint, {
+    ...options,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
     }
-  );
-  if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
-  const commit = await response.json();
-  if (!/^[a-f0-9]{40}$/i.test(commit.sha || '')) throw new Error('Invalid SHA.');
-  return commit.sha;
-}
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.message || `GitHub API вернул ошибку ${response.status}`);
+  return payload;
+};
+const repoPath = `/repos/${encodeURIComponent(UPDATE_OWNER)}/${encodeURIComponent(UPDATE_REPO)}`;
+const githubDevHead = async () => githubRequest(`${repoPath}/commits/dev`);
 
-app.post('/api/updates/inbox', async (req, res) => {
-  if (UPDATE_ROLE !== 'production' || !UPDATE_SHARED_SECRET) {
-    return res.sendStatus(404);
+// UI получает только режим сервиса; секреты и GitHub token никогда не отдаются клиенту.
+app.get('/api/admin/updates/config', adminAuth, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ role: UPDATE_ROLE, configured: UPDATE_ROLE === 'dev' ? !!process.env.UPDATE_HUB_URL && !!UPDATE_SHARED_SECRET : !!process.env.GITHUB_TOKEN && !!UPDATE_SHARED_SECRET });
+});
+
+// Тестовый сайт отправляет заявку на production. Секрет передаётся только server-to-server.
+app.post('/api/admin/updates/submit', adminAuth, async (req, res) => {
+  if (UPDATE_ROLE !== 'dev') return res.status(403).json({ error: 'Отправлять обновления можно только с тестового сайта.' });
+  if (!UPDATE_SHARED_SECRET) return res.status(503).json({ error: 'На тестовом Railway не настроен UPDATE_SHARED_SECRET.' });
+  let hub;
+  try { hub = new URL(String(process.env.UPDATE_HUB_URL || '')); }
+  catch { return res.status(503).json({ error: 'Укажи корректный UPDATE_HUB_URL в переменных тестового Railway.' }); }
+  if (hub.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(hub.hostname)) return res.status(400).json({ error: 'Адрес production API должен использовать HTTPS.' });
+  const version = String(req.body?.version || '').trim().replace(/^v\.\s*/i, '');
+  const changelog = String(req.body?.changelog || '').trim();
+  if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) return res.status(400).json({ error: 'Введи версию в формате 0.1.1.' });
+  if (!changelog || changelog.length > 8000) return res.status(400).json({ error: 'Опиши изменения (до 8000 символов).' });
+  try {
+    const response = await fetch(hub.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MusiCCore-Update-Secret': UPDATE_SHARED_SECRET },
+      body: JSON.stringify({ version, changelog, submittedBy: String(req.user.nick || 'admin').slice(0, 30) }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Production API вернул ошибку ${response.status}`);
+    res.status(201).json({ ok: true, request: result.request });
+  } catch (error) {
+    res.status(502).json({ error: error.message || 'Не удалось отправить заявку на production.' });
   }
+});
 
-  const supplied = Buffer.from(String(req.get('x-musiccore-update-secret') || ''), 'utf8');
-  const expected = Buffer.from(UPDATE_SHARED_SECRET, 'utf8');
-
-  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
-    return res.sendStatus(403);
-  }
-
-  const now = Date.now();
-  const ip = req.ip || 'unknown';
-  const previous = updateInboxAttempts.get(ip);
-
-  if (previous && now - previous.started < 60000 && previous.count >= 20) {
-    return res.status(429).json({ error: 'Слишком много запросов' });
-  }
-
-  if (!previous || now - previous.started >= 60000) {
-    updateInboxAttempts.set(ip, { started: now, count: 1 });
-  } else {
-    previous.count++;
-  }
-
+// Закрытый входящий endpoint production. Принимает только запрос с общим серверным секретом.
+app.post('/api/updates/inbox', (req, res) => {
+  if (UPDATE_ROLE !== 'production') return res.sendStatus(404);
+  if (!updateSecretMatches(req.headers['x-musiccore-update-secret'])) return res.status(403).json({ error: 'Недействительная подпись запроса.' });
   const version = String(req.body?.version || '').trim();
   const changelog = String(req.body?.changelog || '').trim();
-
-  if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
-    return res.status(400).json({ error: 'Некорректная версия' });
-  }
-
-  if (!changelog || changelog.length > 4000) {
-    return res.status(400).json({ error: 'Некорректное описание обновления' });
-  }
-
+  const submittedBy = String(req.body?.submittedBy || 'admin').slice(0, 30);
+  if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(version) || !changelog || changelog.length > 8000) return res.status(400).json({ error: 'Некорректные данные обновления.' });
   if (!Array.isArray(data.updateRequests)) data.updateRequests = [];
-
-  if (data.updateRequests.some(item => item.status === 'pending')) {
-    return res.status(409).json({ error: 'Уже есть ожидающая заявка' });
-  }
-
-  let devSha;
-  try {
-    devSha = await getDevCommitSha();
-  } catch (error) {
-    console.error('Could not capture dev commit SHA:', error.message);
-    return res.status(502).json({ error: 'Could not verify test version. Request not saved.' });
-  }
-  const request = {
-    id: crypto.randomUUID(),
-    version,
-    changelog,
-    status: 'pending',
-    source: 'dev',
-    devSha,
-    createdAt: Date.now()
-  };
-
+  const existing = data.updateRequests.find(x => x.status === 'pending');
+  if (existing) return res.status(409).json({ error: 'Уже есть ожидающая заявка. Сначала обработай её.' });
+  const request = { id: crypto.randomBytes(12).toString('hex'), version, changelog, submittedBy, created: Date.now(), status: 'pending' };
   data.updateRequests.push(request);
   save();
+  res.status(201).json({ ok: true, request: { id: request.id, version: request.version, status: request.status } });
+});
 
-  return res.status(201).json({ ok: true, id: request.id });
+app.get('/api/admin/updates', adminAuth, (req, res) => {
+  if (UPDATE_ROLE !== 'production') return res.status(403).json({ error: 'Заявки на публикацию доступны на основном сайте.' });
+  res.set('Cache-Control', 'no-store');
+  res.json((Array.isArray(data.updateRequests) ? data.updateRequests : []).slice().sort((a, b) => b.created - a.created));
+});
+app.post('/api/admin/updates/:id/decision', adminAuth, (req, res) => {
+  if (UPDATE_ROLE !== 'production') return res.status(403).json({ error: 'Недоступно на тестовом сайте.' });
+  const item = (data.updateRequests || []).find(x => x.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Заявка не найдена.' });
+  const decision = req.body?.decision;
+  if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ error: 'Неизвестное решение.' });
+  if (item.status !== 'pending') return res.status(409).json({ error: 'Эта заявка уже обработана.' });
+  item.status = decision;
+  item.reviewedAt = Date.now();
+  item.reviewedBy = req.user.nick;
+  save();
+  res.json({ ok: true, request: item });
+});
+app.post('/api/admin/updates/:id/publish', adminAuth, async (req, res) => {
+  if (UPDATE_ROLE !== 'production') return res.status(403).json({ error: 'Публикация доступна только на основном сайте.' });
+  const item = (data.updateRequests || []).find(x => x.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Заявка не найдена.' });
+  if (item.status !== 'approved') return res.status(409).json({ error: 'Сначала одобри обновление.' });
+  if (item.publishing) return res.status(409).json({ error: 'Публикация уже выполняется.' });
+  item.publishing = true; save();
+  try {
+    const head = await githubDevHead();
+    const openPulls = await githubRequest(`${repoPath}/pulls?state=open&head=${encodeURIComponent(`${UPDATE_OWNER}:dev`)}&base=main`);
+    let pr = Array.isArray(openPulls) ? openPulls[0] : null;
+    if (!pr) {
+      pr = await githubRequest(`${repoPath}/pulls`, { method: 'POST', body: JSON.stringify({ title: `musiCCore ${item.version}`, head: 'dev', base: 'main', body: `Публикация musiCCore ${item.version}\n\n${item.changelog}\n\nЗаявка: ${item.id}` }) });
+    }
+    if (!pr.head || pr.head.sha !== head.sha) throw new Error('Ветка dev изменилась во время подготовки публикации. Проверь актуальную заявку и повтори публикацию.');
+    const merged = await githubRequest(`${repoPath}/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ commit_title: `Release musiCCore ${item.version}`, commit_message: item.changelog.slice(0, 5000), merge_method: 'merge' }) });
+    if (!merged.merged) throw new Error('GitHub не подтвердил слияние pull request.');
+    item.status = 'published';
+    item.publishedAt = Date.now();
+    item.publishedBy = req.user.nick;
+    item.pullRequest = pr.html_url;
+    item.mergeSha = merged.sha;
+    item.devSha = head.sha;
+    item.publishing = false;
+    data.siteVersion = item.version;
+    save();
+    res.json({ ok: true, version: item.version, pullRequest: pr.html_url, mergeSha: merged.sha });
+  } catch (error) {
+    item.publishing = false;
+    item.publishError = String(error.message || 'Не удалось опубликовать обновление').slice(0, 500);
+    save();
+    res.status(502).json({ error: item.publishError });
+  }
 });
 
 const server = app.listen(PORT, () => console.log(`Сайт запущен (версия 3): http://localhost:${PORT}  |  Кабинет админа: http://localhost:${PORT}/admin\nПапка сайта: ${__dirname}`));

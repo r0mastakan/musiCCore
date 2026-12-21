@@ -26,6 +26,7 @@
     <button class="sbtn" type="button" data-admin-tab="news">📰 Новости</button>
     <button class="sbtn" type="button" data-admin-tab="prof">👤 Личный кабинет</button>
     <button class="sbtn" type="button" data-admin-tab="settings">⚙️ Настройки</button>
+    <button class="sbtn" type="button" data-admin-tab="updates">🚀 Обновления</button>
     <button class="sbtn" type="button" data-admin-tab="search">⌕ Найти артиста</button>
   </nav>
   <div class="foot"><small class="sidebar-version" data-site-version>v. 0.1.0</small></div>
@@ -159,6 +160,21 @@
     </div>
   </section>
 
+  <section id="updatesAdmin" style="display:none">
+    <div class="settings-head"><div><div class="eyebrow">УПРАВЛЕНИЕ РЕЛИЗАМИ</div><h1>Обновления</h1><p class="mute">Тестируй изменения отдельно, а публикацию на основном сайте подтверждай вручную.</p></div></div>
+    <div class="card" id="updateDevPanel" style="display:none;max-width:760px">
+      <h2>Отправить обновление на проверку</h2><p class="hint">Заявка появится в админ-панели основного сайта. Сам сайт от этого не изменится.</p>
+      <label for="updateVersion">Версия</label><input id="updateVersion" maxlength="40" placeholder="0.1.1">
+      <label for="updateChangelog">Что изменилось</label><textarea id="updateChangelog" rows="7" maxlength="8000" placeholder="Перечисли изменения, исправления и новые функции..."></textarea>
+      <div class="msg" id="updateDevMsg"></div><button class="main" id="submitUpdate" type="button" style="margin-top:14px">Отправить на проверку</button>
+    </div>
+    <div id="updateProdPanel" style="display:none">
+      <div class="queue-head"><h2 style="margin:0">Заявки на публикацию</h2><button class="ghost" id="refreshUpdates" type="button">Обновить</button></div>
+      <div id="updateRequestsList"><div class="empty">Загружаем заявки…</div></div>
+    </div>
+    <div class="card" id="updateConfigWarning" style="display:none"><h2>Раздел пока не настроен</h2><p class="hint" id="updateConfigText"></p></div>
+  </section>
+
   <section id="adminSettings" style="display:none">
     <div class="settings-head"><div><div class="eyebrow">АДМИНИСТРАТОР</div><h1>Настройки</h1><p class="mute">Персональные настройки оформления админ-панели.</p></div></div>
     <div class="card theme-panel">
@@ -277,10 +293,11 @@ $('sw').onclick = async ()=>{
 // вкладки Оценка / Профиль
 function view(v){
   document.querySelectorAll('#nav .tab').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
-  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none'; $('adminSearch').style.display=v==='search'?'block':'none'; $('adminArtistProfile').style.display=v==='artistProfile'?'block':'none';
+  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none'; $('updatesAdmin').style.display=v==='updates'?'block':'none'; $('adminSearch').style.display=v==='search'?'block':'none'; $('adminArtistProfile').style.display=v==='artistProfile'?'block':'none';
   if(v==='prof') loadProf();
   if(v==='news') loadAdminNews();
   if(v==='settings') loadAdminSettings();
+  if(v==='updates') loadAdminUpdates();
 }
 document.querySelectorAll('#nav .tab').forEach(b=>b.onclick=()=>view(b.dataset.v));
 document.querySelectorAll('[data-admin-tab]').forEach(b=>b.onclick=()=>{
@@ -441,6 +458,48 @@ $('adminNewsList').addEventListener('click', async e => {
   try { await api('/api/admin/news/'+id,{method:'DELETE'}); await loadAdminNews(); }
   catch(err) { alert(err.message); button.disabled = false; }
 });
+
+let updateServiceRole = null;
+const updateStatusNames = {pending:'Ожидает проверки',approved:'Одобрено',rejected:'Отклонено',published:'Опубликовано'};
+async function loadAdminUpdates(){
+  try{
+    const cfg=await api('/api/admin/updates/config');
+    updateServiceRole=cfg.role;
+    $('updateDevPanel').style.display=cfg.role==='dev'?'block':'none';
+    $('updateProdPanel').style.display=cfg.role==='production'?'block':'none';
+    $('updateConfigWarning').style.display=cfg.configured?'none':'block';
+    $('updateConfigText').textContent=cfg.configured?'':'Не хватает переменных окружения для связи между тестовым и основным сайтом. Настрой UPDATE_ROLE, UPDATE_HUB_URL и UPDATE_SHARED_SECRET на нужных сервисах.';
+    if(cfg.role==='production' && cfg.configured) await loadUpdateRequests();
+  }catch(e){ $('updateConfigWarning').style.display='block'; $('updateConfigText').textContent=e.message; }
+}
+async function loadUpdateRequests(){
+  try{
+    const items=await api('/api/admin/updates');
+    const box=$('updateRequestsList');
+    if(!items.length){box.innerHTML='<div class="empty">Пока нет заявок на обновление.</div>';return;}
+    box.innerHTML=items.map(item=>{
+      const status=updateStatusNames[item.status]||item.status;
+      const actions=item.status==='pending'?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="main" type="button" data-update-decision="approved" data-update-id="${esc(item.id)}">Принять</button><button class="ghost danger-button" type="button" data-update-decision="rejected" data-update-id="${esc(item.id)}">Отклонить</button></div>`:item.status==='approved'?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px"><button class="main" type="button" data-update-publish="${esc(item.id)}">Опубликовать на основном сайте</button></div>`:'';
+      return `<article class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Версия ${esc(item.version)}</h2><b>${esc(status)}</b></div><p class="hint">Отправил: ${esc(item.submittedBy||'администратор')} · ${esc(new Date(item.created).toLocaleString('ru-RU'))}</p><p style="white-space:pre-wrap">${esc(item.changelog)}</p>${item.publishError?`<p class="msg err">${esc(item.publishError)}</p>`:''}${item.pullRequest?`<p class="hint">Pull request: <a href="${esc(item.pullRequest)}" target="_blank" rel="noopener">Открыть на GitHub</a></p>`:''}${actions}</article>`;
+    }).join('');
+  }catch(e){$('updateRequestsList').innerHTML=`<div class="empty">${esc(e.message)}</div>`;}
+}
+$('submitUpdate').onclick=async()=>{
+  const version=$('updateVersion').value.trim(),changelog=$('updateChangelog').value.trim();
+  if(!version||!changelog)return say('updateDevMsg','Заполни версию и описание изменений.');
+  const b=$('submitUpdate');b.disabled=true;
+  try{await api('/api/admin/updates/submit',{method:'POST',body:{version,changelog}});$('updateVersion').value='';$('updateChangelog').value='';say('updateDevMsg','Заявка отправлена на основной сайт.',true);}
+  catch(e){say('updateDevMsg',e.message);}
+  finally{b.disabled=false;}
+};
+$('refreshUpdates').onclick=loadUpdateRequests;
+$('updateRequestsList').addEventListener('click',async e=>{
+  const decision=e.target.closest('[data-update-decision]');
+  const publish=e.target.closest('[data-update-publish]');
+  if(decision){const id=decision.dataset.updateId;decision.disabled=true;try{await api('/api/admin/updates/'+encodeURIComponent(id)+'/decision',{method:'POST',body:{decision:decision.dataset.updateDecision}});await loadUpdateRequests();}catch(err){alert(err.message);decision.disabled=false;}return;}
+  if(publish){const id=publish.dataset.updatePublish;if(!confirm('Опубликовать эту версию? Будет выполнено слияние dev → main, после чего Railway начнёт production-деплой.'))return;publish.disabled=true;publish.textContent='Публикуем…';try{const result=await api('/api/admin/updates/'+encodeURIComponent(id)+'/publish',{method:'POST',body:{}});alert('Слияние подтверждено GitHub. Railway должен автоматически начать деплой. Версия: '+result.version);await loadUpdateRequests();}catch(err){alert(err.message);publish.disabled=false;publish.textContent='Опубликовать на основном сайте';await loadUpdateRequests();}}
+});
+
 
 init();
 setInterval(()=>{ if($('cab').style.display==='block') api('/api/admin/tracks').then(d=>{ pending=d.pending; rated=d.rated; renderLists(); }).catch(()=>{}); }, 30000);
