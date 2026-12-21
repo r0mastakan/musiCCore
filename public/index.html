@@ -241,7 +241,7 @@
             return '<a class="artist-finder-result" role="option" href="/profile/' +
               encodeURIComponent(user.id) + '">' + avatar +
               '<span><span class="artist-finder-name">' + esc(name) +
-              '</span>' + (user.hasBlueCheck ? '<span aria-label="Подтверждённый артист" title="Подтверждённый артист" style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#2696ff;color:#fff;font-size:10px;font-weight:900">✓</span>' : '') + '<span class="artist-finder-nick">' + esc(nick) +
+              '</span>' + (user.visibleBadges||[]).map(type=>{const m={blue_check:['✓','#2696ff','#fff'],og:['OG','#e0a51b','#fff'],sponsor:['✦','#fff','#333']}[type];return m?'<span title="'+(type==='og'?'Один из первых':type==='sponsor'?'Спонсор':'Подтверждённый артист')+'" style="display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 2px;margin-left:4px;border-radius:50%;background:'+m[1]+';color:'+m[2]+';font-size:10px;font-weight:900">'+m[0]+'</span>':''}).join('') + '<span class="artist-finder-nick">' + esc(nick) +
               '</span></span></a>';
           }).join('');
           results.classList.add('is-visible');

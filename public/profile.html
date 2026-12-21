@@ -51,8 +51,9 @@ async function init(){
   const p=await r.json(); if(!r.ok)throw new Error(p.error||'Профиль не найден');
   $('profileLoading').hidden=true;$('publicProfile').hidden=false;
   $('publicAvatar').src=p.avatarUrl||'/default-cover.svg';
-  const hasBlueCheck=(p.badges||[]).some(b=>b.type==='blue_check');
-  $('publicNick').innerHTML=esc(p.artistName||p.nick)+(hasBlueCheck?' <span title="Подтверждённый артист musiCCore" aria-label="Подтверждённый артист" style="display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:#2696ff;color:#fff;font-size:13px;font-weight:900;line-height:1;vertical-align:middle">✓</span>':'');
+  const badgeMeta={blue_check:['✓','Подтверждённый артист','#2696ff','#fff'],og:['OG','Один из первых','#e0a51b','#fff'],sponsor:['✦','Спонсор','#fff','#333']};
+  const badgeHtml=(p.badges||[]).map(b=>{const m=badgeMeta[b.type];return m?` <span title="${m[1]}" aria-label="${m[1]}" style="display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 3px;border-radius:50%;background:${m[2]};color:${m[3]};font-size:12px;font-weight:900;line-height:1;vertical-align:middle">${m[0]}</span>`:''}).join('');
+  $('publicNick').innerHTML=esc(p.artistName||p.nick)+badgeHtml;
   $('publicHandle').textContent='@'+p.nick;
   $('trackCount').textContent=p.tracksCount;
   $('followersCount').textContent=p.followersCount||0; $('followingCount').textContent=p.followingCount||0;

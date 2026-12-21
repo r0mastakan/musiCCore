@@ -127,7 +127,7 @@ app.get('/api/users/search', (req, res) => {
     .map(u => ({
       id: u.id, nick: u.nick, artistName: u.artistName || '', role: u.role || 'artist',
       avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
-      hasBlueCheck: (Array.isArray(u.badges)?u.badges:[]).some(b=>b.type==='blue_check') && (Array.isArray(u.visibleBadges)?u.visibleBadges:(Array.isArray(u.badges)?u.badges.map(b=>b.type):[])).includes('blue_check')
+      visibleBadges: (Array.isArray(u.badges)?u.badges:[]).map(b=>b.type).filter(type=>(Array.isArray(u.visibleBadges)?u.visibleBadges:(Array.isArray(u.badges)?u.badges.map(b=>b.type):[])).includes(type))
     }));
   res.set('Cache-Control', 'no-store');
   res.json(results);
@@ -319,7 +319,7 @@ app.post('/api/admin/users/:id/badges', adminAuth, (req, res) => {
   const u = data.users.find(x => x.id === Number(req.params.id) && ((x.role || 'artist') !== 'admin' || x.id === req.user.id));
   if (!u) return res.status(404).json({ error: 'Пользователь не найден или недоступен для управления' });
   const type = String(req.body?.type || '');
-  if (type !== 'blue_check') return res.status(400).json({ error: 'Неизвестный бейдж' });
+  if (!['blue_check','og','sponsor'].includes(type)) return res.status(400).json({ error: 'Неизвестный бейдж' });
   if (!Array.isArray(u.badges)) u.badges = [];
   if (!u.badges.some(b => b.type === type)) u.badges.push({ type, grantedAt: Date.now(), grantedBy: req.user.id });
   if (!Array.isArray(u.visibleBadges)) u.visibleBadges = [];
