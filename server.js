@@ -20,7 +20,7 @@ fs.mkdirSync(UP, { recursive: true });
 
 // ---------- база данных (обычный файл data.json) ----------
 const DB_FILE = path.join(DATA_DIR, 'data.json');
-let data = { users: [], tracks: [], news: [], follows: [], accepting: true, nextId: 1, telegram: '', siteVersion: '0.1.0' };
+let data = { users: [], tracks: [], news: [], follows: [], updateRequests: [], accepting: true, nextId: 1, telegram: '', siteVersion: '0.1.0' };
 
 if (fs.existsSync(DB_FILE)) {
   try {
@@ -36,7 +36,14 @@ if (fs.existsSync(DB_FILE)) {
       throw new Error('Invalid database structure');
     }
 
-    data = { ...data, ...savedData, news: Array.isArray(savedData.news) ? savedData.news : [], follows: Array.isArray(savedData.follows) ? savedData.follows : [], siteVersion: String(savedData.siteVersion || '0.1.0') };
+    data = {
+      ...data,
+      ...savedData,
+      news: Array.isArray(savedData.news) ? savedData.news : [],
+      follows: Array.isArray(savedData.follows) ? savedData.follows : [],
+      updateRequests: Array.isArray(savedData.updateRequests) ? savedData.updateRequests : [],
+      siteVersion: String(savedData.siteVersion || '0.1.0')
+    };
   } catch (error) {
     console.error('CRITICAL: Cannot read database:', error.message);
     throw new Error('Database loading failed. Server startup aborted to protect user data.');
@@ -493,6 +500,69 @@ app.delete('/api/admin/track/:id', adminAuth, (req, res) => {
 app.post('/api/admin/accepting', adminAuth, (req, res) => {
   data.accepting = !!req.body?.value; save();
   res.json({ accepting: isAccepting() });
+});
+
+// ---------- Приём заявок на обновление с тестового сервера ----------
+const UPDATE_ROLE = process.env.UPDATE_ROLE || '';
+const UPDATE_SHARED_SECRET = process.env.UPDATE_SHARED_SECRET || '';
+const updateInboxAttempts = new Map();
+
+app.post('/api/updates/inbox', (req, res) => {
+  if (UPDATE_ROLE !== 'production' || !UPDATE_SHARED_SECRET) {
+    return res.sendStatus(404);
+  }
+
+  const supplied = Buffer.from(String(req.get('x-musiccore-update-secret') || ''), 'utf8');
+  const expected = Buffer.from(UPDATE_SHARED_SECRET, 'utf8');
+
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+    return res.sendStatus(403);
+  }
+
+  const now = Date.now();
+  const ip = req.ip || 'unknown';
+  const previous = updateInboxAttempts.get(ip);
+
+  if (previous && now - previous.started < 60000 && previous.count >= 20) {
+    return res.status(429).json({ error: 'Слишком много запросов' });
+  }
+
+  if (!previous || now - previous.started >= 60000) {
+    updateInboxAttempts.set(ip, { started: now, count: 1 });
+  } else {
+    previous.count++;
+  }
+
+  const version = String(req.body?.version || '').trim();
+  const changelog = String(req.body?.changelog || '').trim();
+
+  if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
+    return res.status(400).json({ error: 'Некорректная версия' });
+  }
+
+  if (!changelog || changelog.length > 4000) {
+    return res.status(400).json({ error: 'Некорректное описание обновления' });
+  }
+
+  if (!Array.isArray(data.updateRequests)) data.updateRequests = [];
+
+  if (data.updateRequests.some(item => item.status === 'pending')) {
+    return res.status(409).json({ error: 'Уже есть ожидающая заявка' });
+  }
+
+  const request = {
+    id: crypto.randomUUID(),
+    version,
+    changelog,
+    status: 'pending',
+    source: 'dev',
+    createdAt: Date.now()
+  };
+
+  data.updateRequests.push(request);
+  save();
+
+  return res.status(201).json({ ok: true, id: request.id });
 });
 
 const server = app.listen(PORT, () => console.log(`Сайт запущен (версия 3): http://localhost:${PORT}  |  Кабинет админа: http://localhost:${PORT}/admin\nПапка сайта: ${__dirname}`));
