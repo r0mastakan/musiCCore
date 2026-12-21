@@ -20,7 +20,7 @@ fs.mkdirSync(UP, { recursive: true });
 
 // ---------- база данных (обычный файл data.json) ----------
 const DB_FILE = path.join(DATA_DIR, 'data.json');
-let data = { users: [], tracks: [], news: [], accepting: true, nextId: 1, telegram: '' };
+let data = { users: [], tracks: [], news: [], follows: [], accepting: true, nextId: 1, telegram: '' };
 
 if (fs.existsSync(DB_FILE)) {
   try {
@@ -36,7 +36,7 @@ if (fs.existsSync(DB_FILE)) {
       throw new Error('Invalid database structure');
     }
 
-    data = { ...data, ...savedData, news: Array.isArray(savedData.news) ? savedData.news : [] };
+    data = { ...data, ...savedData, news: Array.isArray(savedData.news) ? savedData.news : [], follows: Array.isArray(savedData.follows) ? savedData.follows : [] };
   } catch (error) {
     console.error('CRITICAL: Cannot read database:', error.message);
     throw new Error('Database loading failed. Server startup aborted to protect user data.');
@@ -106,6 +106,23 @@ app.get('/api/news', (_, res) => {
     .map(({ id, title, body, created }) => ({ id, title, body, created }));
   res.set('Cache-Control', 'no-store');
   res.json(news);
+});
+
+
+// Поиск артистов по нику и имени.
+app.get('/api/users/search', (req, res) => {
+  const q = lc(req.query.q);
+  if (q.length < 2) return res.json([]);
+  const results = data.users
+    .filter(u => (u.role || 'artist') !== 'admin')
+    .filter(u => lc(u.nick).includes(q) || lc(u.artistName).includes(q))
+    .slice(0, 20)
+    .map(u => ({
+      id: u.id, nick: u.nick, artistName: u.artistName || '',
+      avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : ''
+    }));
+  res.set('Cache-Control', 'no-store');
+  res.json(results);
 });
 
 const AUDIO_EXT = ['.wav', '.mp3', '.ogg'];
@@ -256,15 +273,55 @@ app.post('/api/profile/avatar', userAuth, (req, res) => {
 app.get('/api/public-profile/:id', (req, res) => {
   const u = data.users.find(x => x.id === Number(req.params.id));
   if (!u) return res.status(404).json({ error: 'Профиль не найден' });
+  if (!Array.isArray(data.follows)) data.follows = [];
   const tracks = data.tracks
     .filter(t => t.userId === u.id)
     .sort((a, b) => b.created - a.created)
-    .map(t => ({ id: t.id, title: t.title, artist: t.artist, created: t.created, rated: !!t.rated, total: t.total, coverUrl: `/api/public-track-cover/${t.id}` }));
+    .map(t => ({
+      id: t.id, title: t.title, artist: t.artist, created: t.created,
+      rated: !!t.rated, total: t.total,
+      coverUrl: `/api/public-track-cover/${t.id}`,
+      audioUrl: `/api/public-track-audio/${t.id}`
+    }));
+  const followers = data.follows.filter(f => f.followingId === u.id).length;
+  const following = data.follows.filter(f => f.followerId === u.id).length;
+  const viewerId = req.session.uid || null;
+  res.set('Cache-Control', 'no-store');
   res.json({
     id: u.id, nick: u.nick, artistName: u.artistName || '', about: u.about || '',
     role: u.role || 'artist', verified: !!u.verified,
     avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
-    tracksCount: tracks.length, tracks
+    tracksCount: tracks.length, tracks, followersCount: followers, followingCount: following,
+    isFollowing: !!viewerId && data.follows.some(f => f.followerId === viewerId && f.followingId === u.id),
+    isOwnProfile: !!viewerId && viewerId === u.id
+  });
+});
+
+// Подписка и отписка. Данные хранятся в data.json на Railway Volume.
+app.post('/api/users/:id/follow', userAuth, (req, res) => {
+  const targetId = Number(req.params.id);
+  const target = data.users.find(u => u.id === targetId && (u.role || 'artist') !== 'admin');
+  if (!target) return res.status(404).json({ error: 'Пользователь не найден' });
+  if (targetId === req.user.id) return res.status(400).json({ error: 'Нельзя подписаться на себя' });
+  if (!Array.isArray(data.follows)) data.follows = [];
+  if (!data.follows.some(f => f.followerId === req.user.id && f.followingId === targetId)) {
+    data.follows.push({ followerId: req.user.id, followingId: targetId, created: Date.now() });
+    save();
+  }
+  res.json({
+    following: true,
+    followersCount: data.follows.filter(f => f.followingId === targetId).length
+  });
+});
+app.delete('/api/users/:id/follow', userAuth, (req, res) => {
+  const targetId = Number(req.params.id);
+  if (!Array.isArray(data.follows)) data.follows = [];
+  const before = data.follows.length;
+  data.follows = data.follows.filter(f => !(f.followerId === req.user.id && f.followingId === targetId));
+  if (data.follows.length !== before) save();
+  res.json({
+    following: false,
+    followersCount: data.follows.filter(f => f.followingId === targetId).length
   });
 });
 
@@ -281,6 +338,16 @@ app.get('/api/public-track-cover/:id', (req, res) => {
   const t = data.tracks.find(x => x.id === Number(req.params.id));
   if (!t || !t.userId) return res.sendStatus(404);
   res.sendFile(t.cover ? path.join(UP, path.basename(t.cover)) : path.join(__dirname, 'public', 'default-cover.svg'));
+});
+
+
+// Публичное прослушивание демо, отправленных артистом на оценку.
+app.get('/api/public-track-audio/:id', (req, res) => {
+  const t = data.tracks.find(x => x.id === Number(req.params.id) && x.userId);
+  if (!t || !t.audio) return res.sendStatus(404);
+  const file = path.join(UP, path.basename(t.audio));
+  if (!fs.existsSync(file)) return res.sendStatus(404);
+  res.sendFile(file);
 });
 
 app.post('/api/password', userAuth, (req, res) => {
