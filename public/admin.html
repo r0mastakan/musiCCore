@@ -25,7 +25,7 @@
     <button class="sbtn active" type="button" data-admin-tab="cab">🎤 Оценка демок</button>
     <button class="sbtn" type="button" data-admin-tab="news">📰 Новости</button>
     <button class="sbtn" type="button" data-admin-tab="prof">👤 Личный кабинет</button>
-    <a class="sbtn" href="/settings">⚙️ Настройки</a>
+    <button class="sbtn" type="button" data-admin-tab="settings">⚙️ Настройки</button>
   </nav>
 </aside>
 <main>
@@ -105,6 +105,22 @@
       </div>
     </div>
   </div>
+  <section id="adminSettings" style="display:none">
+    <div class="settings-head"><div><div class="eyebrow">АДМИНИСТРАТОР</div><h1>Настройки</h1><p class="mute">Персональные настройки оформления админ-панели.</p></div></div>
+    <div class="card theme-panel">
+      <div class="theme-title"><div><h2>Тема оформления</h2><p class="mute">Выбранная тема сохранится в аккаунте администратора.</p></div><span class="theme-current" id="adminCurrentName">Стандартная</span></div>
+      <div class="theme-grid" id="adminThemeGrid">
+        <button class="theme-option" data-admin-theme="default"><span class="swatch sw-default"></span><b>Стандартная</b><small>Фиолетовый неон</small></button>
+        <button class="theme-option" data-admin-theme="mono"><span class="swatch sw-mono"></span><b>Ч/Б</b><small>Графит и серебро</small></button>
+        <button class="theme-option" data-admin-theme="ember"><span class="swatch sw-ember"></span><b>Красный уголь</b><small>Чёрно-красный градиент</small></button>
+        <button class="theme-option" data-admin-theme="purple"><span class="swatch sw-purple"></span><b>Фиолетовая ночь</b><small>Глубокий пурпур</small></button>
+        <button class="theme-option" data-admin-theme="forest"><span class="swatch sw-forest"></span><b>Изумрудный лес</b><small>Тёмный зелёный</small></button>
+        <button class="theme-option" data-admin-theme="ocean"><span class="swatch sw-ocean"></span><b>Глубокий океан</b><small>Синий и бирюзовый</small></button>
+        <button class="theme-option" data-admin-theme="rose"><span class="swatch sw-rose"></span><b>Розовый шум</b><small>Бордовый и розовый</small></button>
+      </div>
+      <div class="theme-status" id="adminThemeStatus">Загружаем настройки…</div>
+    </div>
+  </section>
 </main></div>
 
 <script>
@@ -122,9 +138,9 @@ const api = async (url, opt={}) => {
 };
 const fmt = s => Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
 
-function showLogin(){ $('prof').style.display='none'; $('newsAdmin').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
+function showLogin(){ $('prof').style.display='none'; $('newsAdmin').style.display='none'; $('adminSettings').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
 function showCab(me){
-  $('login').style.display='none'; $('cab').style.display='block'; $('newsAdmin').style.display='none'; $('prof').style.display='none'; $('who').style.display='block'; $('nav').style.display='flex';
+  $('login').style.display='none'; $('cab').style.display='block'; $('newsAdmin').style.display='none'; $('prof').style.display='none'; $('adminSettings').style.display='none'; $('who').style.display='block'; $('nav').style.display='flex';
   $('nick').textContent=me.nick; $('who').querySelector('.badge').style.display=me.verified?'inline-flex':'none';
   view('cab'); load();
 }
@@ -204,9 +220,10 @@ $('sw').onclick = async ()=>{
 // вкладки Оценка / Профиль
 function view(v){
   document.querySelectorAll('#nav .tab').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
-  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none';
+  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none';
   if(v==='prof') loadProf();
   if(v==='news') loadAdminNews();
+  if(v==='settings') loadAdminSettings();
 }
 document.querySelectorAll('#nav .tab').forEach(b=>b.onclick=()=>view(b.dataset.v));
 document.querySelectorAll('[data-admin-tab]').forEach(b=>b.onclick=()=>{
@@ -215,6 +232,30 @@ document.querySelectorAll('[data-admin-tab]').forEach(b=>b.onclick=()=>{
 });
 const say = (id,text,ok)=>{ const m=$(id); m.textContent=text; m.className='msg '+(ok?'ok':'err'); };
 async function loadProf(){ const me=await api('/api/me'); $('an').value=me.nick; $('atg').value=me.telegram||''; ['amsg','wmsg'].forEach(i=>$(i).className='msg'); }
+const adminThemeNames={default:'Стандартная',mono:'Ч/Б',ember:'Красный уголь',purple:'Фиолетовая ночь',forest:'Изумрудный лес',ocean:'Глубокий океан',rose:'Розовый шум'};
+async function loadAdminSettings(){
+  try{
+    const me=await api('/api/me');
+    const theme=adminThemeNames[me.theme]?me.theme:'default';
+    document.body.dataset.theme=theme;
+    document.querySelectorAll('[data-admin-theme]').forEach(b=>b.classList.toggle('selected',b.dataset.adminTheme===theme));
+    $('adminCurrentName').textContent=adminThemeNames[theme];
+    $('adminThemeStatus').textContent='Выбери тему — изменения применятся сразу.';
+  }catch(e){ $('adminThemeStatus').textContent=e.message; }
+}
+$('adminThemeGrid').addEventListener('click',async e=>{
+  const button=e.target.closest('[data-admin-theme]');
+  if(!button) return;
+  const theme=button.dataset.adminTheme;
+  $('adminThemeStatus').textContent='Сохраняю тему…';
+  try{
+    await api('/api/theme',{method:'PUT',body:{theme}});
+    document.body.dataset.theme=theme;
+    document.querySelectorAll('[data-admin-theme]').forEach(b=>b.classList.toggle('selected',b===button));
+    $('adminCurrentName').textContent=adminThemeNames[theme];
+    $('adminThemeStatus').textContent='Тема «'+adminThemeNames[theme]+'» сохранена.';
+  }catch(err){ $('adminThemeStatus').textContent=err.message; }
+});
 $('as').onclick=async()=>{
   try{ const me=await api('/api/profile',{method:'PUT',body:{nick:$('an').value,telegram:$('atg').value}}); $('nick').textContent=me.nick; $('atg').value=me.telegram; say('amsg','Сохранено',true); }
   catch(e){ say('amsg',e.message); }
