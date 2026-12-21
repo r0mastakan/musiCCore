@@ -24,9 +24,9 @@
   <nav>
     <button class="sbtn active" type="button" data-admin-tab="cab">🎤 Оценка демок</button>
     <button class="sbtn" type="button" data-admin-tab="news">📰 Новости</button>
-    <a class="sbtn" href="/search.html">⌕ Найти артиста</a>
     <button class="sbtn" type="button" data-admin-tab="prof">👤 Личный кабинет</button>
     <button class="sbtn" type="button" data-admin-tab="settings">⚙️ Настройки</button>
+    <button class="sbtn" type="button" data-admin-tab="search">⌕ Найти артиста</button>
   </nav>
 </aside>
 <main>
@@ -106,6 +106,24 @@
       </div>
     </div>
   </div>
+  <!-- поиск артистов внутри админ-панели -->
+  <section id="adminSearch" style="display:none">
+    <div class="settings-head">
+      <div>
+        <div class="eyebrow">СООБЩЕСТВО MUSICCORE</div>
+        <h1>Найти артиста</h1>
+        <p class="mute">Поиск по нику или имени артиста. Админ-панель остаётся открытой.</p>
+      </div>
+    </div>
+    <div class="card">
+      <label for="adminArtistSearchInput">Ник или имя артиста</label>
+      <input id="adminArtistSearchInput" type="search" placeholder="Начни вводить ник или имя..." autocomplete="off">
+      <div id="adminArtistSearchResults" style="display:grid;gap:10px;margin-top:16px">
+        <div class="empty">Введи минимум 2 символа, чтобы начать поиск.</div>
+      </div>
+    </div>
+  </section>
+
   <section id="adminSettings" style="display:none">
     <div class="settings-head"><div><div class="eyebrow">АДМИНИСТРАТОР</div><h1>Настройки</h1><p class="mute">Персональные настройки оформления админ-панели.</p></div></div>
     <div class="card theme-panel">
@@ -139,7 +157,7 @@ const api = async (url, opt={}) => {
 };
 const fmt = s => Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
 
-function showLogin(){ $('prof').style.display='none'; $('newsAdmin').style.display='none'; $('adminSettings').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
+function showLogin(){ $('prof').style.display='none'; $('newsAdmin').style.display='none'; $('adminSettings').style.display='none'; $('adminSearch').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
 function showCab(me){
   $('login').style.display='none'; $('cab').style.display='block'; $('newsAdmin').style.display='none'; $('prof').style.display='none'; $('adminSettings').style.display='none'; $('who').style.display='block'; $('nav').style.display='flex';
   $('nick').textContent=me.nick; $('who').querySelector('.badge').style.display=me.verified?'inline-flex':'none';
@@ -221,7 +239,7 @@ $('sw').onclick = async ()=>{
 // вкладки Оценка / Профиль
 function view(v){
   document.querySelectorAll('#nav .tab').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
-  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none';
+  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none'; $('adminSearch').style.display=v==='search'?'block':'none';
   if(v==='prof') loadProf();
   if(v==='news') loadAdminNews();
   if(v==='settings') loadAdminSettings();
@@ -231,6 +249,43 @@ document.querySelectorAll('[data-admin-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-admin-tab]').forEach(x=>x.classList.toggle('active',x===b));
   view(b.dataset.adminTab);
 });
+let adminArtistSearchTimer = null;
+let adminArtistSearchRequest = 0;
+$('adminArtistSearchInput').addEventListener('input', () => {
+  clearTimeout(adminArtistSearchTimer);
+  const query = $('adminArtistSearchInput').value.trim();
+  const box = $('adminArtistSearchResults');
+  const requestId = ++adminArtistSearchRequest;
+
+  if (query.length < 2) {
+    box.innerHTML = '<div class="empty">Введи минимум 2 символа.</div>';
+    return;
+  }
+
+  box.innerHTML = '<div class="empty">Ищем артистов…</div>';
+  adminArtistSearchTimer = setTimeout(async () => {
+    try {
+      const response = await fetch('/api/users/search?q=' + encodeURIComponent(query), { cache: 'no-store' });
+      if (!response.ok) throw new Error('search_failed');
+      const users = await response.json();
+      if (requestId !== adminArtistSearchRequest) return;
+
+      box.innerHTML = users.length ? users.map(user => `
+        <a class="card" href="/profile/${encodeURIComponent(user.id)}" style="display:flex;align-items:center;gap:12px;padding:12px;text-decoration:none;color:inherit">
+          <img src="${esc(user.avatarUrl || '/default-cover.svg')}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:50%">
+          <span>
+            <b>${esc(user.artistName || user.nick)}</b>
+            <small style="display:block;color:var(--mute)">@${esc(user.nick)}</small>
+          </span>
+        </a>`).join('') : '<div class="empty">Ничего не найдено.</div>';
+    } catch {
+      if (requestId === adminArtistSearchRequest) {
+        box.innerHTML = '<div class="empty">Не удалось выполнить поиск. Попробуй ещё раз.</div>';
+      }
+    }
+  }, 220);
+});
+
 const say = (id,text,ok)=>{ const m=$(id); m.textContent=text; m.className='msg '+(ok?'ok':'err'); };
 async function loadProf(){ const me=await api('/api/me'); $('an').value=me.nick; $('atg').value=me.telegram||''; ['amsg','wmsg'].forEach(i=>$(i).className='msg'); }
 const adminThemeNames={default:'Стандартная',mono:'Ч/Б',ember:'Красный уголь',purple:'Фиолетовая ночь',forest:'Изумрудный лес',ocean:'Глубокий океан',rose:'Розовый шум'};
