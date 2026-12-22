@@ -505,9 +505,31 @@ app.post('/api/admin/accepting', adminAuth, (req, res) => {
 // ---------- Приём заявок на обновление с тестового сервера ----------
 const UPDATE_ROLE = process.env.UPDATE_ROLE || '';
 const UPDATE_SHARED_SECRET = process.env.UPDATE_SHARED_SECRET || '';
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
+const UPDATE_OWNER = 'r0mastakan';
+const UPDATE_REPO = 'musiCCore';
 const updateInboxAttempts = new Map();
 
-app.post('/api/updates/inbox', (req, res) => {
+async function getDevCommitSha() {
+  if (!GITHUB_TOKEN) throw new Error('GITHUB_TOKEN is not configured.');
+  const response = await fetch(
+    `https://api.github.com/repos/${UPDATE_OWNER}/${UPDATE_REPO}/commits/dev`,
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        'X-GitHub-Api-Version': '2022-11-28'
+      },
+      signal: AbortSignal.timeout(10000)
+    }
+  );
+  if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
+  const commit = await response.json();
+  if (!/^[a-f0-9]{40}$/i.test(commit.sha || '')) throw new Error('Invalid SHA.');
+  return commit.sha;
+}
+
+app.post('/api/updates/inbox', async (req, res) => {
   if (UPDATE_ROLE !== 'production' || !UPDATE_SHARED_SECRET) {
     return res.sendStatus(404);
   }
@@ -550,12 +572,20 @@ app.post('/api/updates/inbox', (req, res) => {
     return res.status(409).json({ error: 'Уже есть ожидающая заявка' });
   }
 
+  let devSha;
+  try {
+    devSha = await getDevCommitSha();
+  } catch (error) {
+    console.error('Could not capture dev commit SHA:', error.message);
+    return res.status(502).json({ error: 'Could not verify test version. Request not saved.' });
+  }
   const request = {
     id: crypto.randomUUID(),
     version,
     changelog,
     status: 'pending',
     source: 'dev',
+    devSha,
     createdAt: Date.now()
   };
 
