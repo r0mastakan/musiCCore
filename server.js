@@ -20,7 +20,7 @@ fs.mkdirSync(UP, { recursive: true });
 
 // ---------- база данных (обычный файл data.json) ----------
 const DB_FILE = path.join(DATA_DIR, 'data.json');
-let data = { users: [], tracks: [], news: [], follows: [], updateRequests: [], accepting: true, nextId: 1, telegram: '', siteVersion: '0.1.0' };
+let data = { users: [], tracks: [], releases: [], news: [], follows: [], updateRequests: [], accepting: true, nextId: 1, telegram: '', siteVersion: '0.1.0' };
 
 if (fs.existsSync(DB_FILE)) {
   try {
@@ -40,6 +40,7 @@ if (fs.existsSync(DB_FILE)) {
       ...data,
       ...savedData,
       news: Array.isArray(savedData.news) ? savedData.news : [],
+      releases: Array.isArray(savedData.releases) ? savedData.releases : [],
       follows: Array.isArray(savedData.follows) ? savedData.follows : [],
       updateRequests: Array.isArray(savedData.updateRequests) ? savedData.updateRequests : [],
       siteVersion: String(savedData.siteVersion || '0.1.0')
@@ -90,6 +91,7 @@ app.get('/admin', page('admin.html'));
 app.get('/demo', page('demo.html'));
 app.get('/cabinet', page('cabinet.html'));
 app.get('/profile/:id', page('profile.html'));
+app.get('/release/:id', page('release.html'));
 app.get('/settings', page('settings.html'));
 
 const userOf = req => req.session.uid ? data.users.find(x => x.id === req.session.uid) : null;
@@ -154,6 +156,23 @@ const upload = multer({
     cb(ok ? null : new Error('bad_type'), ok);
   }
 }).fields([{ name: 'audio', maxCount: 1 }, { name: 'cover', maxCount: 1 }]);
+
+// Релизы: обложка + до 20 отдельных аудиофайлов.
+const releaseUpload = multer({
+  storage: multer.diskStorage({
+    destination: UP,
+    filename: (req, file, cb) => cb(null, 'release-' + crypto.randomBytes(16).toString('hex') + path.extname(file.originalname).toLowerCase())
+  }),
+  limits: { fileSize: 80 * 1024 * 1024, files: 21 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const ok = file.fieldname === 'cover'
+      ? IMG_EXT.includes(ext) && ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)
+      : /^trackAudio_\d+$/.test(file.fieldname) && AUDIO_EXT.includes(ext);
+    cb(ok ? null : new Error('bad_release_type'), ok);
+  }
+}).any();
+
 
 // Аватар профиля: отдельная загрузка, до 5 МБ.
 const avatarUpload = multer({
@@ -291,13 +310,230 @@ app.post('/api/profile/avatar', userAuth, (req, res) => {
   });
 });
 
+
+// ---------- дискография артиста ----------
+const releaseOwner = (release, user) => release && release.userId === user.id;
+const releaseTrackRating = track => {
+  const submitted = track.ratingTrackId && data.tracks.find(t => t.id === track.ratingTrackId);
+  return submitted ? {
+    submitted: true, rated: !!submitted.rated, total: submitted.total ?? null,
+    scores: submitted.scores || null
+  } : { submitted: false, rated: false, total: null, scores: null };
+};
+const releaseCard = (r, includePrivate = false) => {
+  const owner = data.users.find(u => u.id === r.userId);
+  return {
+    id: r.id, type: r.type, title: r.title, description: r.description || '',
+    releaseDate: r.releaseDate || '', genre: r.genre || '',
+    artist: r.artist || owner?.artistName || owner?.nick || '',
+    status: r.status, hidden: !!r.hidden, created: r.created,
+    coverUrl: includePrivate ? `/api/my/release-cover/${r.id}` : `/api/release-cover/${r.id}`,
+    url: `/release/${r.id}`,
+    tracks: (r.tracks || []).map(t => ({
+      id: t.id, title: t.title, duration: t.duration || null,
+      audioUrl: `/api/release-audio/${r.id}/${t.id}`,
+      ...releaseTrackRating(t)
+    })),
+    ...(includePrivate ? { userId: r.userId } : {})
+  };
+};
+const findRelease = id => (Array.isArray(data.releases) ? data.releases : []).find(r => String(r.id) === String(id));
+app.get('/api/my/releases', userAuth, (req, res) => {
+  const items = (data.releases || []).filter(r => r.userId === req.user.id)
+    .sort((a,b) => (b.created||0)-(a.created||0)).map(r => releaseCard(r, true));
+  res.set('Cache-Control', 'no-store');
+  res.json(items);
+});
+app.get('/api/releases/:id', (req, res) => {
+  const r = findRelease(req.params.id);
+  if (!r || r.status !== 'published' || r.hidden) return res.status(404).json({ error: 'Релиз не найден' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...releaseCard(r), ownerId: r.userId, viewerIsOwner: req.session.uid === r.userId });
+});
+app.get('/api/release-cover/:id', (req, res) => {
+  const r = findRelease(req.params.id);
+  if (!r || r.status !== 'published' || r.hidden) return res.sendStatus(404);
+  const file = r.cover && path.join(UP, path.basename(r.cover));
+  if (file && fs.existsSync(file)) return res.sendFile(file);
+  res.sendFile(path.join(__dirname, 'public', 'default-cover.svg'));
+});
+app.get('/api/release-audio/:id/:trackId', (req, res) => {
+  const r = findRelease(req.params.id);
+  if (!r || r.status !== 'published' || r.hidden) return res.sendStatus(404);
+  const t = (r.tracks || []).find(x => String(x.id) === String(req.params.trackId));
+  if (!t || !t.audio) return res.sendStatus(404);
+  const file = path.join(UP, path.basename(t.audio));
+  if (!fs.existsSync(file)) return res.sendStatus(404);
+  res.sendFile(file);
+});
+app.get('/api/my/release-cover/:id', userAuth, (req, res) => {
+  const r = findRelease(req.params.id);
+  if (!releaseOwner(r, req.user)) return res.sendStatus(404);
+  const file = r.cover && path.join(UP, path.basename(r.cover));
+  if (file && fs.existsSync(file)) return res.sendFile(file);
+  res.sendFile(path.join(__dirname, 'public', 'default-cover.svg'));
+});
+app.get('/api/admin/release-cover/:id', adminAuth, (req, res) => {
+  const r = findRelease(req.params.id);
+  if (!r) return res.sendStatus(404);
+  const file = r.cover && path.join(UP, path.basename(r.cover));
+  if (file && fs.existsSync(file)) return res.sendFile(file);
+  res.sendFile(path.join(__dirname, 'public', 'default-cover.svg'));
+});
+
+const saveReleaseFromRequest = async (req, res, existing = null) => {
+  const files = Array.isArray(req.files) ? req.files : [];
+  const cover = files.find(f => f.fieldname === 'cover');
+  const audioFiles = new Map(files.filter(f => /^trackAudio_\d+$/.test(f.fieldname))
+    .map(f => [Number(f.fieldname.split('_')[1]), f]));
+  const cleanup = () => rm(...files);
+  const fail = (code, message) => { cleanup(); return res.status(code).json({ error: message }); };
+  try {
+    let tracksInput;
+    try { tracksInput = JSON.parse(String(req.body.tracks || '[]')); } catch { return fail(400, 'Некорректный список треков'); }
+    const type = String(req.body.type || existing?.type || 'album');
+    const title = String(req.body.title || '').trim().slice(0, 120);
+    const artist = String(req.body.artist || req.user.artistName || req.user.nick).trim().slice(0, 100);
+    const description = String(req.body.description || '').trim().slice(0, 2000);
+    const genre = String(req.body.genre || '').trim().slice(0, 60);
+    const releaseDate = String(req.body.releaseDate || '').trim().slice(0, 10);
+    const status = String(req.body.status || existing?.status || 'draft');
+    if (!['album','single'].includes(type)) return fail(400, 'Выбери альбом или сингл');
+    if (!title || !artist) return fail(400, 'Укажи название и имя артиста');
+    if (!['draft','published'].includes(status)) return fail(400, 'Некорректный статус публикации');
+    if (!Array.isArray(tracksInput) || !tracksInput.length || tracksInput.length > 20) return fail(400, 'Добавь от 1 до 20 треков');
+    if (type === 'single' && tracksInput.length !== 1) return fail(400, 'У сингла должен быть ровно один трек');
+    if (tracksInput.some(t => !t || typeof t.title !== 'string' || !t.title.trim() || t.title.length > 120)) return fail(400, 'У каждого трека должно быть название до 120 символов');
+    if (cover && cover.size > 5 * 1024 * 1024) return fail(400, 'Обложка релиза не должна превышать 5 МБ');
+
+    const oldTracks = existing ? (existing.tracks || []) : [];
+    const nextTracks = [];
+    for (let i = 0; i < tracksInput.length; i++) {
+      const item = tracksInput[i];
+      const uploaded = audioFiles.get(i);
+      const old = item.id ? oldTracks.find(t => String(t.id) === String(item.id)) : null;
+      if (item.id && !old) return fail(400, 'Один из треков не принадлежит этому релизу');
+      let audio = uploaded ? uploaded.filename : old?.audio;
+      let duration = old?.duration || null;
+      if (uploaded) {
+        try { duration = (await mm.parseFile(uploaded.path, { duration: true })).format.duration; } catch {}
+        if (!duration) return fail(400, 'Не удалось прочитать аудиофайл «' + item.title + '»');
+      }
+      if (!audio) return fail(400, 'Прикрепи аудио для трека «' + item.title + '»');
+      nextTracks.push({
+        id: old?.id || crypto.randomBytes(8).toString('hex'),
+        title: item.title.trim(), audio, duration,
+        ratingTrackId: old?.ratingTrackId || null
+      });
+    }
+    const release = existing || {
+      id: data.nextId++, userId: req.user.id, created: Date.now(),
+      cover: null, tracks: [], hidden: false
+    };
+    Object.assign(release, {
+      type, title, artist, description, genre, releaseDate,
+      status, tracks: nextTracks, updated: Date.now()
+    });
+    const previousCover = release.cover;
+    if (cover) release.cover = cover.filename;
+    if (previousCover && previousCover !== release.cover) {
+      const usedByRelease = (data.releases || []).some(r => r !== release && r.cover === previousCover);
+      const usedByRating = data.tracks.some(t => t.cover === previousCover);
+      if (!usedByRelease && !usedByRating) rm(path.join(UP, path.basename(previousCover)));
+    }
+    if (!Array.isArray(data.releases)) data.releases = [];
+    if (!existing) data.releases.push(release);
+    save();
+    res.status(existing ? 200 : 201).json(releaseCard(release, true));
+  } catch (error) {
+    cleanup();
+    res.status(500).json({ error: 'Не удалось сохранить релиз: ' + String(error.message || error).slice(0, 180) });
+  }
+};
+app.post('/api/my/releases', userAuth, (req, res) => {
+  releaseUpload(req, res, err => {
+    if (err) { rm(...(req.files || [])); return res.status(400).json({ error: err.message === 'bad_release_type' ? 'Проверь формат файлов: аудио WAV/MP3/OGG, обложка JPG/PNG/WEBP' : 'Файл слишком большой или повреждён' }); }
+    saveReleaseFromRequest(req, res);
+  });
+});
+app.put('/api/my/releases/:id', userAuth, (req, res) => {
+  const release = findRelease(req.params.id);
+  if (!releaseOwner(release, req.user)) return res.sendStatus(404);
+  releaseUpload(req, res, err => {
+    if (err) { rm(...(req.files || [])); return res.status(400).json({ error: err.message === 'bad_release_type' ? 'Проверь формат файлов: аудио WAV/MP3/OGG, обложка JPG/PNG/WEBP' : 'Файл слишком большой или повреждён' }); }
+    saveReleaseFromRequest(req, res, release);
+  });
+});
+app.delete('/api/my/releases/:id', userAuth, (req, res) => {
+  const release = findRelease(req.params.id);
+  if (!releaseOwner(release, req.user)) return res.sendStatus(404);
+  const retained = new Set((release.tracks || []).map(t => t.audio));
+  for (const track of release.tracks || []) {
+    if (track.ratingTrackId) {
+      const rating = data.tracks.find(t => t.id === track.ratingTrackId);
+      if (rating) rating.releaseId = null, rating.releaseTrackId = null;
+    }
+  }
+  data.releases = data.releases.filter(r => r !== release);
+  const stillUsed = new Set(data.tracks.map(t => t.audio));
+  for (const file of retained) if (!stillUsed.has(file)) rm(path.join(UP, path.basename(file)));
+  if (release.cover && !data.tracks.some(t => t.cover === release.cover)) rm(path.join(UP, path.basename(release.cover)));
+  save();
+  res.json({ ok: true });
+});
+app.patch('/api/my/releases/:id/status', userAuth, (req, res) => {
+  const release = findRelease(req.params.id);
+  if (!releaseOwner(release, req.user)) return res.sendStatus(404);
+  const status = String(req.body?.status || '');
+  if (!['draft','published'].includes(status)) return res.status(400).json({ error: 'Некорректный статус' });
+  release.status = status;
+  release.updated = Date.now();
+  save();
+  res.json({ ok: true, status });
+});
+app.post('/api/my/releases/:id/tracks/:trackId/submit', userAuth, (req, res) => {
+  if (!isAccepting()) return res.status(403).json({ error: 'Приём демок сейчас закрыт' });
+  const release = findRelease(req.params.id);
+  if (!releaseOwner(release, req.user)) return res.sendStatus(404);
+  const track = (release.tracks || []).find(t => String(t.id) === String(req.params.trackId));
+  if (!track) return res.status(404).json({ error: 'Трек не найден' });
+  if (track.ratingTrackId && data.tracks.some(t => t.id === track.ratingTrackId)) return res.status(409).json({ error: 'Этот трек уже отправлен на оценку' });
+  const ratingTrack = {
+    id: data.nextId++, userId: req.user.id, title: track.title,
+    artist: release.artist || req.user.artistName || req.user.nick,
+    audio: track.audio, cover: release.cover || null, duration: track.duration || 0,
+    created: Date.now(), rated: 0, scores: null, total: null, rated_at: null,
+    releaseId: release.id, releaseTrackId: track.id
+  };
+  data.tracks.push(ratingTrack);
+  track.ratingTrackId = ratingTrack.id;
+  save();
+  res.status(201).json({ ok: true, rating: releaseTrackRating(track) });
+});
+
+app.get('/api/admin/releases', adminAuth, (req, res) => {
+  const items = (data.releases || []).slice().sort((a,b) => (b.created||0)-(a.created||0)).map(r => {
+    const owner = data.users.find(u => u.id === r.userId);
+    return { ...releaseCard(r, true), coverUrl: `/api/admin/release-cover/${r.id}`, ownerNick: owner?.nick || 'неизвестно', ownerName: owner?.artistName || '' };
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json(items);
+});
+app.patch('/api/admin/releases/:id/visibility', adminAuth, (req, res) => {
+  const release = findRelease(req.params.id);
+  if (!release) return res.status(404).json({ error: 'Релиз не найден' });
+  release.hidden = !!req.body?.hidden;
+  save();
+  res.json({ ok: true, hidden: release.hidden });
+});
+
 // Публичная информация профиля и опубликованные демо.
 app.get('/api/public-profile/:id', (req, res) => {
   const u = data.users.find(x => x.id === Number(req.params.id));
   if (!u) return res.status(404).json({ error: 'Профиль не найден' });
   if (!Array.isArray(data.follows)) data.follows = [];
   const tracks = data.tracks
-    .filter(t => t.userId === u.id)
+    .filter(t => t.userId === u.id && !t.releaseId)
     .sort((a, b) => b.created - a.created)
     .map(t => ({
       id: t.id, title: t.title, artist: t.artist, created: t.created,
@@ -308,13 +544,16 @@ app.get('/api/public-profile/:id', (req, res) => {
   const followers = data.follows.filter(f => f.followingId === u.id).length;
   const following = data.follows.filter(f => f.followerId === u.id).length;
   const viewerId = req.session.uid || null;
+  const publishedReleases = (data.releases || []).filter(r => r.userId === u.id && r.status === 'published' && !r.hidden)
+    .sort((a,b)=>(b.releaseDate||'').localeCompare(a.releaseDate||'') || (b.created||0)-(a.created||0));
+  const releaseTrackCount = publishedReleases.reduce((sum, r) => sum + (r.tracks || []).length, 0);
   res.set('Cache-Control', 'no-store');
   res.json({
     id: u.id, nick: u.nick, artistName: u.artistName || '', about: u.about || '',
     role: u.role || 'artist', verified: !!u.verified,
     badges: (Array.isArray(u.badges) ? u.badges : []).filter(b => (Array.isArray(u.visibleBadges) ? u.visibleBadges : (Array.isArray(u.badges) ? u.badges.map(x => x.type) : [])).includes(b.type)),
     avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
-    tracksCount: tracks.length, tracks, followersCount: followers, followingCount: following,
+    tracksCount: tracks.length + releaseTrackCount, tracks, releases: publishedReleases.map(r => releaseCard(r)), followersCount: followers, followingCount: following,
     isFollowing: !!viewerId && data.follows.some(f => f.followerId === viewerId && f.followingId === u.id),
     viewerLoggedIn: !!viewerId,
     isOwnProfile: !!viewerId && viewerId === u.id
@@ -500,7 +739,15 @@ app.post('/api/admin/rate/:id', adminAuth, (req, res) => {
 app.delete('/api/admin/track/:id', adminAuth, (req, res) => {
   const t = data.tracks.find(x => x.id === +req.params.id);
   if (!t) return res.sendStatus(404);
-  rm(path.join(UP, t.audio), t.cover && path.join(UP, t.cover));
+  const linkedReleaseTrack = t.releaseId && findRelease(t.releaseId);
+  if (linkedReleaseTrack) {
+    const releaseTrack = (linkedReleaseTrack.tracks || []).find(x => String(x.id) === String(t.releaseTrackId));
+    if (releaseTrack) releaseTrack.ratingTrackId = null;
+  } else {
+    const usedByRelease = (data.releases || []).some(r => (r.tracks || []).some(x => x.audio === t.audio));
+    if (!usedByRelease) rm(path.join(UP, t.audio));
+    if (t.cover && !(data.releases || []).some(r => r.cover === t.cover)) rm(path.join(UP, t.cover));
+  }
   data.tracks = data.tracks.filter(x => x.id !== t.id); save();
   res.json({ ok: true });
 });

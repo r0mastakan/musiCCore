@@ -38,6 +38,10 @@
       <div class="public-section-title"><div><div class="eyebrow">ТВОРЧЕСТВО</div><h2>Треки артиста</h2></div></div>
       <div id="publicTracks" class="public-tracks"></div>
     </section>
+    <section class="public-tracks-section" id="publicReleasesSection" hidden>
+      <div class="public-section-title"><div><div class="eyebrow">ДИСКОГРАФИЯ</div><h2>Релизы артиста</h2></div></div>
+      <div id="publicReleases" class="public-releases"></div>
+    </section>
   </section>
 </main>
 </div>
@@ -60,6 +64,9 @@ async function init(){
   if(p.viewerLoggedIn && !p.isOwnProfile){ $('followAction').innerHTML=`<button class="main" id="followToggle">${p.isFollowing?'Отписаться':'Подписаться'}</button>`; $('followToggle').onclick=async()=>{ const method=p.isFollowing?'DELETE':'POST'; const rr=await fetch('/api/users/'+encodeURIComponent(p.id)+'/follow',{method,credentials:'same-origin'}); const jj=await rr.json().catch(()=>({})); if(!rr.ok){alert(jj.error||'Не удалось изменить подписку');return;} p.isFollowing=!p.isFollowing; $('followersCount').textContent=jj.followersCount||0; $('followToggle').textContent=p.isFollowing?'Отписаться':'Подписаться'; }; }
   $('publicAbout').textContent=p.about||'Автор пока ничего не рассказал о себе.';
   $('publicTracks').innerHTML=p.tracks.length?p.tracks.map(t=>`<article class="public-track"><img src="${esc(t.coverUrl)}" alt=""><div><b>${esc(t.title)}</b><small>${esc(t.artist)} · ${new Date(t.created).toLocaleDateString('ru-RU')}</small>${t.rated&&t.total!==null?`<span class="public-rating">Оценка ${Number(t.total).toFixed(1)}/10</span>`:'<span class="pill">На рассмотрении</span>'}</div></article>`).join(''):'<div class="empty card">У этого артиста пока нет загруженных треков.</div>';
+  const releases=p.releases||[];
+  $('publicReleasesSection').hidden=!releases.length;
+  $('publicReleases').innerHTML=releases.map(r=>`<a class="public-release-card" href="${esc(r.url)}"><img src="${esc(r.coverUrl)}" alt=""><div><span class="eyebrow">${r.type==='single'?'СИНГЛ':'АЛЬБОМ'}</span><b>${esc(r.title)}</b><small>${esc(r.artist)}${r.genre?' · '+esc(r.genre):''}</small><small>${r.tracks.length} трек(ов)${r.releaseDate?' · '+new Date(r.releaseDate+'T00:00:00').toLocaleDateString('ru-RU'):''}</small></div></a>`).join('');
   document.title=(p.artistName||p.nick)+' — musiCCore';
  }catch(e){$('profileLoading').textContent=e.message;}
 }
