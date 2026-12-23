@@ -190,6 +190,15 @@
       </div>
       <div class="theme-status" id="adminThemeStatus">Загружаем настройки…</div>
     </div>
+    <div class="card holiday-settings">
+      <h2>Новогоднее оформление</h2>
+      <p class="hint">Снег и праздничные гирлянды на всех страницах сайта.</p>
+      <label class="holiday-switch">
+        <input type="checkbox" id="adminHolidayEffects" checked>
+        <span>Показывать снег и гирлянды</span>
+      </label>
+      <div class="theme-status" id="adminHolidayStatus">Загружаем настройку…</div>
+    </div>
     <div class="card" style="max-width:620px;margin-top:16px"><h2>Версия сайта</h2><p class="hint">Номер версии отображается на главной и в боковом меню.</p><label for="siteVersionInput">Новая версия</label><input id="siteVersionInput" type="text" maxlength="40" placeholder="0.1.1"><div class="msg" id="siteVersionMsg"></div><button class="main" id="saveSiteVersion" type="button">Сохранить версию</button></div>
   </section>
 
@@ -392,6 +401,8 @@ async function loadAdminSettings(){
     document.querySelectorAll('[data-admin-theme]').forEach(b=>b.classList.toggle('selected',b.dataset.adminTheme===theme));
     $('adminCurrentName').textContent=adminThemeNames[theme];
     $('adminThemeStatus').textContent='Выбери тему — изменения применятся сразу.';
+    $('adminHolidayEffects').checked=me.holidayEffects!==false;
+    $('adminHolidayStatus').textContent=$('adminHolidayEffects').checked?'Оформление включено.':'Оформление отключено.';
   }catch(e){ $('adminThemeStatus').textContent=e.message; }
 }
 $('adminThemeGrid').addEventListener('click',async e=>{
@@ -406,6 +417,18 @@ $('adminThemeGrid').addEventListener('click',async e=>{
     $('adminCurrentName').textContent=adminThemeNames[theme];
     $('adminThemeStatus').textContent='Тема «'+adminThemeNames[theme]+'» сохранена.';
   }catch(err){ $('adminThemeStatus').textContent=err.message; }
+});
+$('adminHolidayEffects').addEventListener('change',async()=>{
+  const enabled=$('adminHolidayEffects').checked;
+  $('adminHolidayStatus').textContent='Сохраняю настройку…';
+  try{
+    await api('/api/holiday-effects',{method:'PUT',body:{enabled}});
+    $('adminHolidayStatus').textContent=enabled?'Снег и гирлянды включены.':'Снег и гирлянды отключены.';
+    window.dispatchEvent(new CustomEvent('mc-holiday-change',{detail:{enabled}}));
+  }catch(e){
+    $('adminHolidayEffects').checked=!enabled;
+    $('adminHolidayStatus').textContent=e.message;
+  }
 });
 $('as').onclick=async()=>{
   try{ const me=await api('/api/profile',{method:'PUT',body:{nick:$('an').value,telegram:$('atg').value,about:$('adminAbout').value}}); $('nick').textContent=me.nick; $('atg').value=me.telegram; say('amsg','Сохранено',true); }
