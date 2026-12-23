@@ -36,7 +36,14 @@ if (fs.existsSync(DB_FILE)) {
       throw new Error('Invalid database structure');
     }
 
-    data = { ...data, ...savedData, news: Array.isArray(savedData.news) ? savedData.news : [], follows: Array.isArray(savedData.follows) ? savedData.follows : [], updateRequests: Array.isArray(savedData.updateRequests) ? savedData.updateRequests : [], siteVersion: String(savedData.siteVersion || '0.1.0') };
+    data = {
+      ...data,
+      ...savedData,
+      news: Array.isArray(savedData.news) ? savedData.news : [],
+      follows: Array.isArray(savedData.follows) ? savedData.follows : [],
+      updateRequests: Array.isArray(savedData.updateRequests) ? savedData.updateRequests : [],
+      siteVersion: String(savedData.siteVersion || '0.1.0')
+    };
   } catch (error) {
     console.error('CRITICAL: Cannot read database:', error.message);
     throw new Error('Database loading failed. Server startup aborted to protect user data.');
