@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -24,6 +24,7 @@
   <nav>
     <button class="sbtn active" type="button" data-admin-tab="cab">🎤 Оценка демок</button>
     <button class="sbtn" type="button" data-admin-tab="news">📰 Новости</button>
+    <button class="sbtn" type="button" data-admin-tab="myDiscography">💿 Моя дискография</button>
     <button class="sbtn" type="button" data-admin-tab="releases">💿 Релизы</button>
     <button class="sbtn" type="button" data-admin-tab="prof">👤 Личный кабинет</button>
     <button class="sbtn" type="button" data-admin-tab="settings">⚙️ Настройки</button>
@@ -168,6 +169,35 @@
     <div id="adminReleasesList"><div class="empty">Загружаем релизы…</div></div>
   </section>
 
+
+  <section id="myReleasesAdmin" style="display:none">
+    <div id="myReleasesAdminContent" style="display:block">
+      <div class="card release-editor">
+        <div class="eyebrow">ТВОЯ МУЗЫКА</div>
+        <h2 id="releaseEditorTitle">Создать релиз</h2>
+        <p class="hint">Создавай альбомы и синглы, добавляй обложку и аудиофайлы. Релиз можно сохранить черновиком или опубликовать.</p>
+        <input type="hidden" id="releaseEditId">
+        <div class="profile-form-grid">
+          <div><label for="releaseType">Тип релиза</label><select id="releaseType"><option value="album">Альбом</option><option value="single">Сингл</option></select></div>
+          <div><label for="releaseTitle">Название</label><input id="releaseTitle" maxlength="120" placeholder="Название релиза"></div>
+          <div><label for="releaseArtist">Артист</label><input id="releaseArtist" maxlength="100" placeholder="Имя артиста"></div>
+          <div><label for="releaseGenre">Жанр</label><input id="releaseGenre" maxlength="60" placeholder="Например, emo rap"></div>
+          <div><label for="releaseDate">Дата релиза</label><input id="releaseDate" type="date"></div>
+          <div><label for="releaseStatus">Публикация</label><select id="releaseStatus"><option value="draft">Черновик</option><option value="published">Опубликован</option></select></div>
+        </div>
+        <label for="releaseDescription">Описание</label><textarea id="releaseDescription" maxlength="2000" rows="3" placeholder="Расскажи о релизе..."></textarea>
+        <label for="releaseCover">Обложка (JPG / PNG / WEBP, до 5 МБ)</label>
+        <input id="releaseCover" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        <div id="releaseCoverHint" class="hint">Для нового релиза обложка необязательна.</div>
+        <div class="queue-head"><h3 style="margin:0">Треклист</h3><button class="ghost" id="addReleaseTrack" type="button">＋ Добавить трек</button></div>
+        <div id="releaseTrackRows"></div>
+        <div class="msg" id="releaseMsg"></div>
+        <div class="profile-form-footer"><button class="ghost" id="cancelReleaseEdit" type="button" style="display:block">Отмена</button><button class="main" id="saveRelease" type="button">Сохранить релиз</button></div>
+      </div>
+      <div class="queue-head"><h2 style="margin:0">Мои релизы</h2><button class="ghost" id="refreshReleases" type="button">Обновить</button></div>
+      <div id="myReleases"><div class="empty">Загружаем релизы…</div></div>
+    </div>
+  </section>
   <section id="updatesAdmin" style="display:none">
     <div class="settings-head"><div><div class="eyebrow">УПРАВЛЕНИЕ РЕЛИЗАМИ</div><h1>Обновления</h1><p class="mute">Тестируй изменения отдельно, а публикацию на основном сайте подтверждай вручную.</p></div></div>
     <div class="card" id="updateDevPanel" style="display:none;max-width:760px">
@@ -311,12 +341,13 @@ $('sw').onclick = async ()=>{
 // вкладки Оценка / Профиль
 function view(v){
   document.querySelectorAll('#nav .tab').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
-  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none'; $('updatesAdmin').style.display=v==='updates'?'block':'none'; $('adminSearch').style.display=v==='search'?'block':'none'; $('adminArtistProfile').style.display=v==='artistProfile'?'block':'none'; $('releasesAdmin').style.display=v==='releases'?'block':'none';
+  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none'; $('updatesAdmin').style.display=v==='updates'?'block':'none'; $('adminSearch').style.display=v==='search'?'block':'none'; $('adminArtistProfile').style.display=v==='artistProfile'?'block':'none'; $('releasesAdmin').style.display=v==='releases'?'block':'none'; myReleasesAdmin.style.display=v==='myDiscography'?'block':'none';
   if(v==='prof') loadProf();
   if(v==='news') loadAdminNews();
   if(v==='settings') loadAdminSettings();
   if(v==='updates') loadAdminUpdates();
   if(v==='releases') loadAdminReleases();
+  if(v==='myDiscography') loadReleases();
 }
 document.querySelectorAll('#nav .tab').forEach(b=>b.onclick=()=>view(b.dataset.v));
 document.querySelectorAll('[data-admin-tab]').forEach(b=>b.onclick=()=>{
@@ -588,6 +619,106 @@ $('updateRequestsList').addEventListener('click', async e => {
 
 init();
 setInterval(()=>{ if($('cab').style.display==='block') api('/api/admin/tracks').then(d=>{ pending=d.pending; rated=d.rated; renderLists(); }).catch(()=>{}); }, 30000);
+
+let releaseDraftTracks = [];
+function releaseTrackRow(track = {}) {
+  const index = releaseDraftTracks.length;
+  releaseDraftTracks.push({ id: track.id || null, title: track.title || '', audioUrl: track.audioUrl || '' });
+  const row = document.createElement('div');
+  row.className = 'release-track-edit';
+  row.dataset.index = String(index);
+  row.innerHTML = `<div class="release-track-fields">
+    <div><label>Название трека</label><input class="release-track-title" maxlength="120" value="${esc(track.title || '')}" placeholder="Название песни"></div>
+    <div><label>Аудиофайл ${track.id ? '(можно не менять)' : '(обязательно)'}</label><input class="release-track-file" type="file" accept=".wav,.mp3,.ogg,audio/wav,audio/mpeg,audio/ogg"></div>
+  </div><div class="release-track-actions"><span class="hint">${track.id ? 'Файл уже загружен' : 'WAV / MP3 / OGG · до 5 минут'}</span><button class="ghost danger-button remove-release-track" type="button">Убрать</button></div>`;
+  $('releaseTrackRows').appendChild(row);
+  row.querySelector('.remove-release-track').onclick=()=>{
+    row.remove();
+    if(!$('releaseTrackRows').children.length) releaseTrackRow();
+  };
+}
+function resetReleaseEditor(){
+  $('releaseEditId').value=''; $('releaseType').value='album'; $('releaseTitle').value='';
+  $('releaseArtist').value=window.currentMe?.artistName||window.currentMe?.nick||'';
+  $('releaseGenre').value=''; $('releaseDate').value=''; $('releaseDescription').value='';
+  $('releaseStatus').value='draft'; $('releaseCover').value='';
+  $('releaseTrackRows').innerHTML=''; releaseDraftTracks=[]; releaseTrackRow();
+  $('releaseEditorTitle').textContent='Создать релиз'; $('cancelReleaseEdit').style.display='none';
+  $('releaseCoverHint').textContent='Для нового релиза обложка необязательна.';
+  $('releaseMsg').textContent='';
+}
+async function loadReleases(){
+  try{
+    const list=await api('/api/my/releases');
+    $('myReleases').innerHTML=list.length?list.map(r=>`<article class="release-manage-card">
+      <img src="${esc(r.coverUrl)}" alt="">
+      <div class="release-manage-info"><div class="eyebrow">${r.type==='single'?'СИНГЛ':'АЛЬБОМ'} · ${r.status==='published'?'ОПУБЛИКОВАН':'ЧЕРНОВИК'}${r.hidden?' · СКРЫТ АДМИНИСТРАТОРОМ':''}</div>
+        <h3>${esc(r.title)}</h3><p>${esc(r.artist)}${r.genre?' · '+esc(r.genre):''}</p>
+        <div class="hint">${r.tracks.length} трек(ов) · ${r.releaseDate?new Date(r.releaseDate+'T00:00:00').toLocaleDateString('ru-RU'):'дата не указана'}</div>
+        <div class="release-song-status">${r.tracks.map(t=>`<div><span>${esc(t.title)}</span><small>${t.submitted?(t.rated?'Оценка: '+Number(t.total).toFixed(1)+'/10':'Отправлен на оценку'):'Не отправлен на оценку'}</small>${!t.submitted?`<button class="ghost" type="button" data-release-submit="${r.id}" data-release-track="${esc(t.id)}">Отправить на оценку</button>`:''}</div>`).join('')}</div>
+        <div class="release-manage-actions"><button class="ghost" type="button" data-release-edit="${r.id}">Изменить</button><button class="ghost" type="button" data-release-status="${r.id}" data-status="${r.status==='published'?'draft':'published'}">${r.status==='published'?'Снять с публикации':'Опубликовать'}</button><button class="ghost danger-button" type="button" data-release-delete="${r.id}">Удалить</button><a class="profile-public-link" href="${esc(r.url)}" target="_blank" rel="noopener">Открыть ↗</a></div>
+      </div></article>`).join(''):'<div class="empty card">Пока нет релизов. Создай первый альбом или сингл выше.</div>';
+  }catch(e){$('myReleases').innerHTML=`<div class="empty">${esc(e.message)}</div>`;}
+}
+$('addReleaseTrack').onclick=()=>{ if($('releaseTrackRows').children.length>=20)return say('releaseMsg','Максимум 20 треков в одном релизе.'); releaseTrackRow(); };
+$('releaseType').onchange=()=>{ if($('releaseType').value==='single'){ const rows=[...$('releaseTrackRows').children]; rows.slice(1).forEach(x=>x.remove()); } };
+$('cancelReleaseEdit').onclick=resetReleaseEditor;
+$('refreshReleases').onclick=loadReleases;
+$('saveRelease').onclick=async()=>{
+  const rows=[...$('releaseTrackRows').children];
+  if(!rows.length)return say('releaseMsg','Добавь хотя бы один трек.');
+  if($('releaseType').value==='single'&&rows.length!==1)return say('releaseMsg','У сингла должен быть один трек.');
+  const tracks=rows.map((row,i)=>({id:row.dataset.trackId||null,title:row.querySelector('.release-track-title').value.trim(),fileIndex:i}));
+  if(tracks.some(t=>!t.title))return say('releaseMsg','Укажи название каждого трека.');
+  const fd=new FormData();
+  const fieldIds={type:'releaseType',title:'releaseTitle',artist:'releaseArtist',genre:'releaseGenre',releaseDate:'releaseDate',description:'releaseDescription',status:'releaseStatus'}; Object.entries(fieldIds).forEach(([key,id])=>fd.append(key,$(id).value));
+  fd.append('tracks',JSON.stringify(tracks));
+  if($('releaseCover').files[0])fd.append('cover',$('releaseCover').files[0]);
+  rows.forEach((row,i)=>{const file=row.querySelector('.release-track-file').files[0];if(file)fd.append('trackAudio_'+i,file);});
+  const id=$('releaseEditId').value;
+  const b=$('saveRelease');b.disabled=true;
+  try{
+    const response=await fetch(id?'/api/my/releases/'+encodeURIComponent(id):'/api/my/releases',{method:id?'PUT':'POST',body:fd});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||'Не удалось сохранить релиз');
+    say('releaseMsg','Релиз сохранён.',true);resetReleaseEditor();await loadReleases();
+  }catch(e){say('releaseMsg',e.message);}
+  finally{b.disabled=false;}
+};
+$('myReleases').addEventListener('click',async e=>{
+  const edit=e.target.closest('[data-release-edit]');
+  const del=e.target.closest('[data-release-delete]');
+  const status=e.target.closest('[data-release-status]');
+  const submit=e.target.closest('[data-release-submit]');
+  try{
+    if(edit){
+      const list=await api('/api/my/releases');const r=list.find(x=>String(x.id)===edit.dataset.releaseEdit);if(!r)return;
+      $('releaseEditId').value=r.id;$('releaseType').value=r.type;$('releaseTitle').value=r.title;$('releaseArtist').value=r.artist;
+      $('releaseGenre').value=r.genre;$('releaseDate').value=r.releaseDate;$('releaseDescription').value=r.description;$('releaseStatus').value=r.status;
+      $('releaseTrackRows').innerHTML='';releaseDraftTracks=[];
+      r.tracks.forEach(t=>{releaseTrackRow(t);$('releaseTrackRows').lastElementChild.dataset.trackId=t.id;});
+      $('releaseEditorTitle').textContent='Редактировать релиз';$('cancelReleaseEdit').style.display='inline-flex';
+      $('releaseCoverHint').textContent='Если не выбирать новую обложку, останется текущая.';
+      $('releaseCover').value='';$('releaseMsg').textContent='';window.scrollTo({top:0,behavior:'smooth'});
+    }else if(del){
+      if(!confirm('Удалить релиз и его треклист?'))return;
+      await api('/api/my/releases/'+encodeURIComponent(del.dataset.releaseDelete),{method:'DELETE'});await loadReleases();
+    }else if(status){
+      await api('/api/my/releases/'+encodeURIComponent(status.dataset.releaseStatus)+'/status',{method:'PATCH',body:{status:status.dataset.status}});await loadReleases();
+    }else if(submit){
+      submit.disabled=true;
+      await api('/api/my/releases/'+encodeURIComponent(submit.dataset.releaseSubmit)+'/tracks/'+encodeURIComponent(submit.dataset.releaseTrack)+'/submit',{method:'POST',body:{}});
+      await loadReleases();
+    }
+  }catch(err){alert(err.message);if(submit)submit.disabled=false;}
+});
+resetReleaseEditor();
 </script>
 </body>
 </html>
+
+
+
+
+
+
