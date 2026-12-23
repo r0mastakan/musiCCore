@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/webp" href="/brand-logo.webp">
+<title>Релиз — musiCCore</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js" defer></script>
+</head>
+<body class="t-cab">
+<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+<div class="layout">
+<aside class="side">
+  <a class="brand brand-lockup" href="/" aria-label="musiCCore — главная"><img class="brand-logo" src="/brand-logo.webp" alt=""><span class="brand-copy">musiCCore<small>by рома стакан</small></span></a>
+  <nav>
+    <a class="sbtn" href="/demo">🎤 Оценка демо</a>
+    <a class="sbtn" href="/cabinet">👤 Личный кабинет</a>
+    <a class="sbtn" href="/settings">⚙️ Настройки</a>
+  </nav>
+  <div class="foot"><small class="sidebar-version" data-site-version>v. 0.1.0</small></div>
+</aside>
+<main>
+  <div id="releaseLoading" class="card empty">Загружаем релиз…</div>
+  <article id="releasePage" class="release-page" hidden>
+    <a id="releaseArtistLink" class="profile-public-link" href="#">← Профиль артиста</a>
+    <div class="release-detail card">
+      <img id="releaseCoverImage" class="release-detail-cover" src="/default-cover.svg" alt="Обложка релиза">
+      <div class="release-detail-info">
+        <div class="eyebrow" id="releaseTypeLabel">АЛЬБОМ</div>
+        <h1 id="releaseTitle"></h1>
+        <a id="releaseArtist" class="release-artist-link" href="#"></a>
+        <p id="releaseMeta" class="hint"></p>
+        <p id="releaseDescription" class="release-description"></p>
+      </div>
+    </div>
+    <section class="card" style="margin-top:16px">
+      <div class="public-section-title"><h2>Треклист</h2><span class="hint" id="releaseTrackCount"></span></div>
+      <div id="releaseSongs" class="release-public-songs"></div>
+    </section>
+  </article>
+</main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function init(){
+ try{
+  const id=location.pathname.split('/').filter(Boolean).pop();
+  const response=await fetch('/api/releases/'+encodeURIComponent(id),{cache:'no-store'});
+  const r=await response.json();if(!response.ok)throw new Error(r.error||'Релиз не найден');
+  $('releaseLoading').hidden=true;$('releasePage').hidden=false;
+  $('releaseCoverImage').src=r.coverUrl;$('releaseTitle').textContent=r.title;
+  $('releaseTypeLabel').textContent=r.type==='single'?'СИНГЛ':'АЛЬБОМ';
+  $('releaseArtist').textContent=r.artist;$('releaseMeta').textContent=[r.genre,r.releaseDate?new Date(r.releaseDate+'T00:00:00').toLocaleDateString('ru-RU'):null].filter(Boolean).join(' · ');
+  $('releaseDescription').textContent=r.description||'';
+  $('releaseArtistLink').href='/profile/'+r.ownerId;$('releaseArtist').href='/profile/'+r.ownerId;
+  $('releaseTrackCount').textContent=r.tracks.length+' трек(ов)';
+  $('releaseSongs').innerHTML=r.tracks.map((t,i)=>`<article class="release-public-song"><div class="release-song-number">${String(i+1).padStart(2,'0')}</div><div class="release-public-song-main"><b>${esc(t.title)}</b><audio controls preload="none" src="${esc(t.audioUrl)}"></audio><small>${t.submitted?(t.rated?'Оценка musiCCore: '+Number(t.total).toFixed(1)+'/10':'Отправлен на оценку'):'Опубликован'}</small></div></article>`).join('');
+  document.title=r.title+' — musiCCore';
+ }catch(e){$('releaseLoading').textContent=e.message;}
+}
+init();
+</script>
+</body>
+</html>
