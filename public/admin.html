@@ -142,6 +142,7 @@
   <section id="adminArtistProfile" style="display:none">
     <div class="settings-head"><div><div class="eyebrow">СООБЩЕСТВО MUSICCORE</div><h1>Профиль артиста</h1><p class="mute">Просмотр профиля без выхода из админ-панели.</p></div></div>
     <button class="ghost" id="adminProfileBack" type="button" style="margin-bottom:16px">← К поиску</button>
+    <a class="main" id="adminOwnReleases" href="/cabinet" target="_blank" rel="noopener" style="display:none;margin:0 0 16px 10px">💿 Моя дискография</a>
     <div class="admin-artist-layout" style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:16px;align-items:start">
       <div>
         <div class="card" style="display:flex;align-items:center;gap:16px;min-width:0">
@@ -228,6 +229,7 @@ const fmt = s => Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
 
 function showLogin(){ $('prof').style.display='none'; $('newsAdmin').style.display='none'; $('adminSettings').style.display='none'; $('releasesAdmin').style.display='none'; $('updatesAdmin').style.display='none'; $('adminSearch').style.display='none'; $('adminArtistProfile').style.display='none'; $('login').style.display='block'; $('cab').style.display='none'; $('who').style.display='none'; $('nav').style.display='none'; }
 function showCab(me){
+  window.currentAdminUserId=Number(me.id);
   $('login').style.display='none'; $('cab').style.display='block'; $('newsAdmin').style.display='none'; $('prof').style.display='none'; $('adminSettings').style.display='none'; $('who').style.display='block'; $('nav').style.display='flex';
   $('nick').textContent=me.nick; $('who').querySelector('.badge').style.display=me.verified?'inline-flex':'none';
   view('cab'); load();
@@ -366,6 +368,7 @@ async function loadAdminArtist(id){
   view('artistProfile');
   try{
     const p=await api('/api/admin/users/'+encodeURIComponent(currentAdminArtistId));
+    $('adminOwnReleases').style.display=Number(p.id)===Number(window.currentAdminUserId)?'inline-flex':'none';
     $('adminArtistAvatar').src=p.avatarUrl||'/default-cover.svg';
     $('adminArtistName').textContent=p.artistName||p.nick;
     $('adminArtistHandle').textContent='@'+p.nick+(p.role==='admin'?' · Администратор':'');
