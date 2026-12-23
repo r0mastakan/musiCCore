@@ -90,7 +90,7 @@ const userAuth = (req, res, next) => { const u = userOf(req); if (!u) return res
 const adminAuth = (req, res, next) => { const u = userOf(req); if (!u || u.role !== 'admin') return res.status(401).json({ error: 'auth' }); req.user = u; next(); };
 const pub = u => ({
   id: u.id, nick: u.nick, verified: !!u.verified, role: u.role || 'artist',
-  artistName: u.artistName || '', about: u.about || '', contact: u.contact || '', theme: u.theme || 'default',
+  artistName: u.artistName || '', about: u.about || '', contact: u.contact || '', theme: u.theme || 'default', holidayEffects: u.holidayEffects !== false,
   avatarUrl: u.avatar ? `/api/avatar/${u.id}?v=${encodeURIComponent(u.avatar)}` : '',
   badges: Array.isArray(u.badges) ? u.badges : [],
   visibleBadges: Array.isArray(u.visibleBadges) ? u.visibleBadges : (Array.isArray(u.badges) ? u.badges.map(b => b.type) : []),
@@ -237,6 +237,13 @@ app.put('/api/theme', userAuth, (req, res) => {
   req.user.theme = theme;
   save();
   res.json({ theme });
+});
+
+app.put('/api/holiday-effects', userAuth, (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Некорректное значение' });
+  req.user.holidayEffects = req.body.enabled;
+  save();
+  res.json({ enabled: req.user.holidayEffects });
 });
 
 app.put('/api/profile', userAuth, (req, res) => {

@@ -675,3 +675,80 @@ body.t-cab .side .foot .sidebar-version{
   body.t-cab .side nav .sbtn{width:100%;min-width:0}
   body.t-cab .side .foot{display:flex}
 }
+
+/* Новогоднее оформление musiCCore */
+.mc-holiday-overlay {
+  position:fixed;
+  inset:0;
+  z-index:20;
+  overflow:hidden;
+  pointer-events:none;
+}
+.mc-holiday-garland {
+  position:absolute;
+  top:0;
+  left:0;
+  width:100%;
+  height:48px;
+}
+.mc-holiday-wire {
+  position:absolute;
+  left:-2%;
+  top:-13px;
+  width:104%;
+  height:35px;
+  border-bottom:2px solid rgba(210,220,235,.55);
+  border-radius:0 0 50% 50%;
+}
+.mc-holiday-bulb {
+  position:absolute;
+  top:17px;
+  width:9px;
+  height:13px;
+  border-radius:50%;
+  background:#ff526d;
+  box-shadow:0 0 9px 3px rgba(255,82,109,.65);
+  animation:mc-bulb-glow 1.8s ease-in-out infinite alternate;
+}
+.mc-holiday-bulb:nth-of-type(3n) {
+  background:#68e8a1;
+  box-shadow:0 0 9px 3px rgba(104,232,161,.65);
+}
+.mc-holiday-bulb:nth-of-type(3n + 1) {
+  background:#ffd76a;
+  box-shadow:0 0 9px 3px rgba(255,215,106,.65);
+}
+.mc-holiday-bulb:nth-of-type(3n + 2) {
+  background:#79baff;
+  box-shadow:0 0 9px 3px rgba(121,186,255,.65);
+}
+.mc-snowflake {
+  position:absolute;
+  top:-25px;
+  color:#fff;
+  text-shadow:0 0 7px rgba(180,220,255,.8);
+  animation-name:mc-snow-fall;
+  animation-timing-function:linear;
+  animation-iteration-count:infinite;
+}
+@keyframes mc-snow-fall {
+  from { transform:translate3d(0,-25px,0) rotate(0deg); }
+  to { transform:translate3d(35px,110vh,0) rotate(360deg); }
+}
+@keyframes mc-bulb-glow {
+  from { filter:brightness(.7); }
+  to { filter:brightness(1.35); }
+}
+.holiday-settings { margin-top:18px; }
+.holiday-switch {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:16px;
+  cursor:pointer;
+}
+.holiday-switch input {
+  width:19px;
+  height:19px;
+  accent-color:#a78bfa;
+}
