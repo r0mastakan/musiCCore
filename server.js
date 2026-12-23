@@ -564,22 +564,28 @@ app.post('/api/admin/updates/submit', adminAuth, async (req, res) => {
 });
 
 // Закрытый входящий endpoint production. Принимает только запрос с общим серверным секретом.
-app.post('/api/updates/inbox', (req, res) => {
+app.post('/api/updates/inbox', async (req, res) => {
   if (UPDATE_ROLE !== 'production') return res.sendStatus(404);
   if (!updateSecretMatches(req.headers['x-musiccore-update-secret'])) return res.status(403).json({ error: 'Недействительная подпись запроса.' });
   const version = String(req.body?.version || '').trim();
   const changelog = String(req.body?.changelog || '').trim();
   const submittedBy = String(req.body?.submittedBy || 'admin').slice(0, 30);
   if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}(?:[-+][0-9A-Za-z.-]+)?$/.test(version) || !changelog || changelog.length > 8000) return res.status(400).json({ error: 'Некорректные данные обновления.' });
+  let head;
+  try {
+    head = await githubDevHead();
+    if (!head || !/^[0-9a-f]{40}$/i.test(head.sha || '')) throw new Error('Invalid dev commit SHA');
+  } catch (error) {
+    return res.status(502).json({ error: 'Не удалось получить подтверждённый SHA ветки dev: ' + String(error.message || error).slice(0, 300) });
+  }
   if (!Array.isArray(data.updateRequests)) data.updateRequests = [];
   const existing = data.updateRequests.find(x => x.status === 'pending');
   if (existing) return res.status(409).json({ error: 'Уже есть ожидающая заявка. Сначала обработай её.' });
-  const request = { id: crypto.randomBytes(12).toString('hex'), version, changelog, submittedBy, created: Date.now(), status: 'pending' };
+  const request = { id: crypto.randomBytes(12).toString('hex'), version, changelog, submittedBy, created: Date.now(), status: 'pending', devSha: head.sha };
   data.updateRequests.push(request);
   save();
-  res.status(201).json({ ok: true, request: { id: request.id, version: request.version, status: request.status } });
+  return res.status(201).json({ ok: true, request: { id: request.id, version: request.version, status: request.status } });
 });
-
 app.get('/api/admin/updates', adminAuth, (req, res) => {
   if (UPDATE_ROLE !== 'production') return res.status(403).json({ error: 'Заявки на публикацию доступны на основном сайте.' });
   res.set('Cache-Control', 'no-store');
@@ -599,37 +605,67 @@ app.post('/api/admin/updates/:id/decision', adminAuth, (req, res) => {
   res.json({ ok: true, request: item });
 });
 app.post('/api/admin/updates/:id/publish', adminAuth, async (req, res) => {
-  if (UPDATE_ROLE !== 'production') return res.status(403).json({ error: 'Публикация доступна только на основном сайте.' });
+  if (UPDATE_ROLE !== 'production') return res.status(403).json({ error: 'Publishing is available only on production.' });
   const item = (data.updateRequests || []).find(x => x.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Заявка не найдена.' });
-  if (item.status !== 'approved') return res.status(409).json({ error: 'Сначала одобри обновление.' });
-  if (item.publishing) return res.status(409).json({ error: 'Публикация уже выполняется.' });
-  item.publishing = true; save();
+  if (!item) return res.status(404).json({ error: 'Request not found.' });
+  if (item.status !== 'approved') return res.status(409).json({ error: 'Approve the update first.' });
+  if (item.publishing) return res.status(409).json({ error: 'Pull Request preparation is already running.' });
+  if (!item.devSha || !/^[0-9a-f]{40}$/i.test(item.devSha)) return res.status(409).json({ error: 'This request has no verified dev commit SHA. Submit it again from the test site.' });
+  item.publishing = true;
+  save();
   try {
-    const head = await githubDevHead();
-    const openPulls = await githubRequest(`${repoPath}/pulls?state=open&head=${encodeURIComponent(`${UPDATE_OWNER}:dev`)}&base=main`);
+    const releaseBranch = 'release-' + item.version + '-' + item.devSha.slice(0, 7);
+    const pullsUrl = repoPath + '/pulls?state=open&head=' + encodeURIComponent(UPDATE_OWNER + ':' + releaseBranch) + '&base=main';
+    const openPulls = await githubRequest(pullsUrl);
     let pr = Array.isArray(openPulls) ? openPulls[0] : null;
     if (!pr) {
-      pr = await githubRequest(`${repoPath}/pulls`, { method: 'POST', body: JSON.stringify({ title: `musiCCore ${item.version}`, head: 'dev', base: 'main', body: `Публикация musiCCore ${item.version}\n\n${item.changelog}\n\nЗаявка: ${item.id}` }) });
+      try {
+        await githubRequest(repoPath + '/git/refs', { method: 'POST', body: JSON.stringify({ ref: 'refs/heads/' + releaseBranch, sha: item.devSha }) });
+      } catch (createError) {
+        const existingBranch = await githubRequest(repoPath + '/branches/' + encodeURIComponent(releaseBranch));
+        if (!existingBranch.commit || existingBranch.commit.sha !== item.devSha) throw createError;
+      }
+      pr = await githubRequest(repoPath + '/pulls', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'musiCCore ' + item.version, head: releaseBranch, base: 'main', body: 'musiCCore release ' + item.version + '\n\n' + item.changelog + '\n\nRequest: ' + item.id + '\nVerified dev SHA: ' + item.devSha })
+      });
     }
-    if (!pr.head || pr.head.sha !== head.sha) throw new Error('Ветка dev изменилась во время подготовки публикации. Проверь актуальную заявку и повтори публикацию.');
-    const merged = await githubRequest(`${repoPath}/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ commit_title: `Release musiCCore ${item.version}`, commit_message: item.changelog.slice(0, 5000), merge_method: 'merge' }) });
-    if (!merged.merged) throw new Error('GitHub не подтвердил слияние pull request.');
-    item.status = 'published';
-    item.publishedAt = Date.now();
-    item.publishedBy = req.user.nick;
+    if (!pr.head || pr.head.sha !== item.devSha) throw new Error('Pull Request SHA does not match the approved commit.');
+    item.status = 'pr_open';
     item.pullRequest = pr.html_url;
-    item.mergeSha = merged.sha;
-    item.devSha = head.sha;
+    item.prNumber = pr.number;
+    item.releaseBranch = releaseBranch;
+    item.prCreatedAt = Date.now();
     item.publishing = false;
-    data.siteVersion = item.version;
+    item.publishError = '';
     save();
-    res.json({ ok: true, version: item.version, pullRequest: pr.html_url, mergeSha: merged.sha });
+    return res.json({ ok: true, status: 'pr_open', version: item.version, pullRequest: pr.html_url });
   } catch (error) {
     item.publishing = false;
-    item.publishError = String(error.message || 'Не удалось опубликовать обновление').slice(0, 500);
+    item.publishError = String(error.message || 'Could not create Pull Request').slice(0, 500);
     save();
-    res.status(502).json({ error: item.publishError });
+    return res.status(502).json({ error: item.publishError });
+  }
+});
+
+app.post('/api/admin/updates/:id/check-merge', adminAuth, async (req, res) => {
+  if (UPDATE_ROLE !== 'production') return res.status(403).json({ error: 'Available only on production.' });
+  const item = (data.updateRequests || []).find(x => x.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Request not found.' });
+  if (item.status === 'published') return res.json({ ok: true, status: 'published', version: item.version });
+  if (item.status !== 'pr_open' || !item.prNumber) return res.status(409).json({ error: 'There is no Pull Request to check.' });
+  try {
+    const pr = await githubRequest(repoPath + '/pulls/' + encodeURIComponent(item.prNumber));
+    if (!pr.merged_at) return res.status(409).json({ error: 'Pull Request has not been merged yet.' });
+    item.status = 'published';
+    item.publishedAt = Date.parse(pr.merged_at) || Date.now();
+    item.publishedBy = req.user.nick;
+    item.mergeSha = pr.merge_commit_sha || '';
+    data.siteVersion = item.version;
+    save();
+    return res.json({ ok: true, status: 'published', version: item.version, mergeSha: item.mergeSha });
+  } catch (error) {
+    return res.status(502).json({ error: String(error.message || error).slice(0, 500) });
   }
 });
 
