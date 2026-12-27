@@ -1,4 +1,4 @@
-require('dotenv').config();
+﻿require('dotenv').config();
 const express = require('express');
 const session = require('express-session');
 const multer = require('multer');
@@ -20,7 +20,7 @@ fs.mkdirSync(UP, { recursive: true });
 
 // ---------- база данных (обычный файл data.json) ----------
 const DB_FILE = path.join(DATA_DIR, 'data.json');
-let data = { users: [], tracks: [], releases: [], news: [], follows: [], updateRequests: [], accepting: true, nextId: 1, telegram: '', siteVersion: '0.1.0' };
+let data = { users: [], tracks: [], releases: [], news: [], follows: [], listenEvents: [], updateRequests: [], accepting: true, nextId: 1, telegram: '', siteVersion: '0.1.0' };
 
 if (fs.existsSync(DB_FILE)) {
   try {
@@ -42,6 +42,7 @@ if (fs.existsSync(DB_FILE)) {
       news: Array.isArray(savedData.news) ? savedData.news : [],
       releases: Array.isArray(savedData.releases) ? savedData.releases : [],
       follows: Array.isArray(savedData.follows) ? savedData.follows : [],
+      listenEvents: Array.isArray(savedData.listenEvents) ? savedData.listenEvents : [],
       updateRequests: Array.isArray(savedData.updateRequests) ? savedData.updateRequests : [],
       siteVersion: String(savedData.siteVersion || '0.1.0')
     };
@@ -57,6 +58,20 @@ const save = () => {
   const tempFile = DB_FILE + '.tmp';
   fs.writeFileSync(tempFile, JSON.stringify(data));
   fs.renameSync(tempFile, DB_FILE);
+};
+
+// Учитываем прослушивание только у вошедших пользователей; повтор того же трека засчитывается не чаще раза в 5 минут.
+const recordListen = (req, trackKey, ownerId) => {
+  const listenerId = req.session?.uid;
+  if (!listenerId || !data.users.some(u => u.id === listenerId)) return;
+  if (!Array.isArray(data.listenEvents)) data.listenEvents = [];
+  const now = Date.now(), cooldown = 5 * 60 * 1000;
+  const duplicate = data.listenEvents.some(e => e.listenerId === listenerId && e.trackKey === trackKey && now - e.created < cooldown);
+  if (duplicate) return;
+  data.listenEvents.push({ listenerId, trackKey, ownerId, created: now });
+  // Keep the event log bounded while retaining enough history for a useful all-time leaderboard.
+  if (data.listenEvents.length > 100000) data.listenEvents = data.listenEvents.slice(-80000);
+  save();
 };
 const lc = s => String(s || '').trim().toLowerCase();
 const newUserId = () => data.users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
@@ -90,6 +105,7 @@ const page = f => (_, res) => res.sendFile(path.join(__dirname, 'public', f));
 app.get('/admin', page('admin.html'));
 app.get('/demo', page('demo.html'));
 app.get('/cabinet', page('cabinet.html'));
+app.get('/leaderboard', page('leaderboard.html'));
 app.get('/profile/:id', page('profile.html'));
 app.get('/release/:id', page('release.html'));
 app.get('/settings', page('settings.html'));
@@ -364,6 +380,7 @@ app.get('/api/release-audio/:id/:trackId', (req, res) => {
   if (!t || !t.audio) return res.sendStatus(404);
   const file = path.join(UP, path.basename(t.audio));
   if (!fs.existsSync(file)) return res.sendStatus(404);
+  recordListen(req, `release:${r.id}:${t.id}`, r.userId);
   res.sendFile(file);
 });
 app.get('/api/my/release-cover/:id', userAuth, (req, res) => {
@@ -650,7 +667,23 @@ app.get('/api/public-track-audio/:id', (req, res) => {
   if (!t || !t.audio) return res.sendStatus(404);
   const file = path.join(UP, path.basename(t.audio));
   if (!fs.existsSync(file)) return res.sendStatus(404);
+  recordListen(req, `track:${t.id}`, t.userId);
   res.sendFile(file);
+});
+
+// Публичный рейтинг прослушиваний по аккаунтам musiCCore.
+app.get('/api/leaderboard/listens', (req, res) => {
+  const totals = new Map();
+  for (const event of (Array.isArray(data.listenEvents) ? data.listenEvents : [])) {
+    if (!data.users.some(u => u.id === event.listenerId)) continue;
+    totals.set(event.listenerId, (totals.get(event.listenerId) || 0) + 1);
+  }
+  const rows = [...totals.entries()].map(([userId, listens]) => {
+    const user = data.users.find(u => u.id === userId);
+    return user ? { id: user.id, nick: user.nick, listens, profileUrl: `/profile/${user.id}`, avatarUrl: user.avatar ? `/api/avatar/${user.id}` : '' } : null;
+  }).filter(Boolean).sort((a,b) => b.listens - a.listens || a.nick.localeCompare(b.nick, 'ru')).slice(0, 100);
+  res.set('Cache-Control', 'no-store');
+  res.json(rows);
 });
 
 app.post('/api/password', userAuth, (req, res) => {
@@ -936,3 +969,4 @@ server.on('error', e => {
   else console.log(e);
   process.exit(1);
 });
+
