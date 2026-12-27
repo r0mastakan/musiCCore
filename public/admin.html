@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -26,6 +26,7 @@
     <button class="sbtn" type="button" data-admin-tab="news">📰 Новости</button>
     <button class="sbtn" type="button" data-admin-tab="myDiscography">💿 Моя дискография</button>
     <button class="sbtn" type="button" data-admin-tab="releases">💿 Релизы</button>
+    <button class="sbtn" type="button" data-admin-tab="leaderboard">🏆 Таблица лидеров</button>
     <button class="sbtn" type="button" data-admin-tab="prof">👤 Личный кабинет</button>
     <button class="sbtn" type="button" data-admin-tab="settings">⚙️ Настройки</button>
     <button class="sbtn" type="button" data-admin-tab="updates">🚀 Обновления</button>
@@ -169,6 +170,17 @@
     <div id="adminReleasesList"><div class="empty">Загружаем релизы…</div></div>
   </section>
 
+
+  <section id="adminLeaderboard" style="display:none">
+    <div class="settings-head"><div><div class="eyebrow">СТАТИСТИКА СООБЩЕСТВА</div><h1>Таблица лидеров</h1><p class="mute">Рейтинг пользователей по количеству засчитанных прослушиваний.</p></div></div>
+    <div class="queue-head"><h2 style="margin:0">Топ слушателей</h2><button class="ghost" id="refreshAdminLeaderboard" type="button">Обновить</button></div>
+    <div class="card" style="overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;min-width:420px">
+        <thead><tr><th style="text-align:left;padding:12px">#</th><th style="text-align:left;padding:12px">Пользователь</th><th style="text-align:right;padding:12px">Прослушивания</th></tr></thead>
+        <tbody id="adminLeaderboardRows"><tr><td colspan="3" class="empty">Загружаем таблицу…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
 
   <section id="myReleasesAdmin" style="display:none">
     <div id="myReleasesAdminContent" style="display:block">
@@ -341,12 +353,13 @@ $('sw').onclick = async ()=>{
 // вкладки Оценка / Профиль
 function view(v){
   document.querySelectorAll('#nav .tab').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
-  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none'; $('updatesAdmin').style.display=v==='updates'?'block':'none'; $('adminSearch').style.display=v==='search'?'block':'none'; $('adminArtistProfile').style.display=v==='artistProfile'?'block':'none'; $('releasesAdmin').style.display=v==='releases'?'block':'none'; myReleasesAdmin.style.display=v==='myDiscography'?'block':'none';
+  $('cab').style.display=v==='cab'?'block':'none'; $('prof').style.display=v==='prof'?'block':'none'; $('newsAdmin').style.display=v==='news'?'block':'none'; $('adminSettings').style.display=v==='settings'?'block':'none'; $('updatesAdmin').style.display=v==='updates'?'block':'none'; $('adminSearch').style.display=v==='search'?'block':'none'; $('adminArtistProfile').style.display=v==='artistProfile'?'block':'none'; $('releasesAdmin').style.display=v==='releases'?'block':'none'; $('adminLeaderboard').style.display=v==='leaderboard'?'block':'none'; myReleasesAdmin.style.display=v==='myDiscography'?'block':'none';
   if(v==='prof') loadProf();
   if(v==='news') loadAdminNews();
   if(v==='settings') loadAdminSettings();
   if(v==='updates') loadAdminUpdates();
   if(v==='releases') loadAdminReleases();
+  if(v==='leaderboard') loadAdminLeaderboard();
   if(v==='myDiscography') loadReleases();
 }
 document.querySelectorAll('#nav .tab').forEach(b=>b.onclick=()=>view(b.dataset.v));
@@ -524,6 +537,22 @@ $('adminNewsList').addEventListener('click', async e => {
   catch(err) { alert(err.message); button.disabled = false; }
 });
 
+
+async function loadAdminLeaderboard(){
+  const body=$('adminLeaderboardRows');
+  body.innerHTML='<tr><td colspan="3" class="empty">Загружаем таблицу…</td></tr>';
+  try{
+    const rows=await api('/api/leaderboard/listens');
+    body.innerHTML=rows.length?rows.map((user,index)=>`<tr>
+      <td style="padding:12px;border-top:1px solid var(--line,#333)">${index+1}</td>
+      <td style="padding:12px;border-top:1px solid var(--line,#333)"><a href="${esc(user.profileUrl)}" target="_blank" rel="noopener">@${esc(user.nick)}</a></td>
+      <td style="padding:12px;text-align:right;border-top:1px solid var(--line,#333);font-weight:700">${Number(user.listens).toLocaleString('ru-RU')}</td>
+    </tr>`).join(''):'<tr><td colspan="3" class="empty">Пока нет засчитанных прослушиваний.</td></tr>';
+  }catch(error){
+    body.innerHTML=`<tr><td colspan="3" class="empty">${esc(error.message)}</td></tr>`;
+  }
+}
+$('refreshAdminLeaderboard').onclick=loadAdminLeaderboard;
 
 async function loadAdminReleases(){
   try{
