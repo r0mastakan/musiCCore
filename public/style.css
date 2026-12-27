@@ -299,7 +299,7 @@ body.home::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:
 .site-header{display:grid;grid-template-columns:minmax(190px,1fr) auto;grid-template-areas:"brand nav" "actions actions";align-items:center;column-gap:28px;row-gap:16px}
 .site-header>.wordmark{grid-area:brand;justify-self:start}
 .site-header>.top-nav{grid-area:nav;justify-self:end;gap:28px}
-.site-header>.header-actions{grid-area:actions;justify-self:start;display:flex;align-items:center;gap:20px;width:auto}
+.site-header>.header-actions{grid-area:actions;justify-self:end;display:flex;align-items:center;justify-content:flex-end;gap:20px;width:auto}
 .site-header .header-actions .artist-finder{width:250px;flex:0 0 250px}
 @media(max-width:900px){.site-header{grid-template-columns:1fr;grid-template-areas:"brand" "nav" "actions";row-gap:14px}.site-header>.top-nav{justify-self:start;flex-wrap:wrap;gap:18px}.site-header>.header-actions{width:100%;flex-wrap:wrap}.site-header .header-actions .artist-finder{width:min(250px,45vw);flex:0 1 250px}}
 @media(max-width:640px){.site-header{padding:15px 18px;grid-template-columns:1fr;grid-template-areas:"brand" "nav" "actions"}.site-header>.top-nav{width:100%;justify-content:flex-start;flex-wrap:wrap;gap:10px 16px}.site-header .top-nav a{font-size:11px}.site-header>.header-actions{width:100%;gap:9px}.site-header .header-actions .artist-finder{width:100%;flex:1 1 100%}.site-header .header-actions .header-login{display:inline-flex}.site-header .header-actions>.button{flex:0 0 auto}}
